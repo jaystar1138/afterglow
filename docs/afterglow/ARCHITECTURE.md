@@ -83,6 +83,8 @@ Three details matter for media:
 
 ## M1.1 design
 
+The design was compared with Yazi, nnn, lf, fzf and btop afterwards. It holds, and later improvements are listed in [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md).
+
 Written after reading the source, and different from the first proposal in one respect: the first plan completed the preview through the pending-task hook and `Dam::select`.
 That blocks the sequence channel for as long as the job runs (up to the job's timeout), so file watching and remote commands would stall, and it also depends on the `has_event` fix.
 The chosen design does not wait in the main loop at all.

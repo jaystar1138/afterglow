@@ -6,6 +6,9 @@ One line per decision, newest first. To change one, add a new line that replaces
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-19 | Linux with Kitty is the graphics reference. WezTerm and Ghostty are secondary, Konsole is for Sixel. Native Windows keeps compiling and keeps Broot's behavior, but media parity there is deferred. Broot turns Kitty detection off on non-Unix and M1.1 does not change that. WSL2 is a later best-effort target | Owner |
+| 2026-12-19 | No async runtime (Tokio or other). Plain threads, one condition variable, standard channels. Revisit only with a concrete need and a measurement | Owner. [Reference review](REFERENCE-ARCHITECTURE.md) R20: no job kind needs it |
+| 2026-12-19 | The M1.1 design was checked against Yazi, nnn, lf, fzf, btop and others. No change to M1.1. Later improvements are recorded for review, not started | [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md) |
 | 2026-12-19 | M1.1 completes the preview through the existing wake-up channel (`tx_seqs`) and a per-request result channel, not through `Dam::select` and the pending-task hook | Source review: the hook starves the sequence channel (file watching, remote commands) while a job runs, and needs the `has_event` fix. See [ARCHITECTURE](ARCHITECTURE.md#m11-design) |
 | 2026-12-19 | The `Dam::has_event` fix and its regression test are a separate commit, not on the M1.1 critical path | Reproduced on Linux; real but not needed by the chosen design |
 | 2026-12-19 | Fake thumbnails exist only in tests and in builds with the `dev-media-sim` feature. Normal builds route no file to the media preview until M1.2 | Owner: no fake thumbnails as production behavior |

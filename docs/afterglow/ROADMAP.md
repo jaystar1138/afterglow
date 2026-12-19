@@ -1,6 +1,6 @@
 # Roadmap
 
-[Product requirements](../../SPEC.md) · [Acceptance checklist](FVM-PARITY.md)
+[Product requirements](../../SPEC.md) · [Acceptance checklist](FVM-PARITY.md) · [Reference review](REFERENCE-ARCHITECTURE.md)
 
 Order of work: **prove the media core, then stabilize it, then make it beautiful.** Milestones after the one in progress are planning guidance, not designs, and each needs the owner's go-ahead to start.
 
