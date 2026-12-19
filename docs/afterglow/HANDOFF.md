@@ -4,6 +4,8 @@ For whoever continues, human or agent. Git and GitHub hold the state of branches
 
 ## Start here
 
+Check [repository management](REPOSITORY-MANAGEMENT.md) for branch ownership and review responsibilities.
+
 Read the [product specification](../../SPEC.md) (the master document) and track verification in the [media checklist](FVM-PARITY.md).
 
 1. Read [DECISIONS](DECISIONS.md). The strategy is decided. The open questions are listed at the end; none blocks M1.1 or M1.2 design, but FVM's license (question 2) must be settled before any FVM code is copied.
