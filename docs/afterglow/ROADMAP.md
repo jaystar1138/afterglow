@@ -7,7 +7,7 @@ Order of work: **prove the media core, then stabilize it, then make it beautiful
 | Milestone | Theme | State |
 |---|---|---|
 | M0 | Foundation and architecture | Done |
-| M1.1 | Asynchronous preview infrastructure | In progress |
+| M1.1 | Asynchronous preview infrastructure | Implemented, draft PR awaiting review |
 | M1.2 | Real video thumbnails | Not started |
 | M1.3 | Initial stability validation | Not started |
 | M2 | Media processing and caching | Not started |

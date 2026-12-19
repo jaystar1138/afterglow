@@ -57,6 +57,27 @@ The exact seek leaves out `-skip_frame nokey -noaccurate_seek`.
 
 **Not measured on Windows:** rclone or any network storage, real long videos, drawing time in a real terminal, memory use.
 
+### M1.1 measured on Linux
+
+Same container as above. Release build with `--features dev-media-sim` (a simulated 2 s thumbnail, no ffmpeg), run inside tmux with `TERM=xterm-kitty`. The program's raw output was recorded with `script`. One run of each, so these are observations, not statistics.
+
+| What | Result |
+|---|---|
+| Key press to changed screen while a thumbnail is loading | 4 to 6 ms over 12 presses (this includes tmux's own capture time, so it is an upper bound) |
+| Picture appears after a 2 s load with no key press | Yes. One Kitty graphics command (`a=T`, 640×360) was written once the 2 s load finished (seen within 3.5 s of selection) |
+| 30 rapid Down and Up presses 50 ms apart, then one more | One new picture, for the final file. No picture for the 30 intermediate ones |
+| Idle CPU over 10 s after the picture appeared | 0.00 s of CPU time (resolution is one clock tick, 10 ms) |
+| CPU while the 2 s load runs | Not measured separately |
+| Threads | 4 (Broot's 3 plus `media-worker`). Unchanged after 31 selection changes. The worker is started on the first request, not at launch |
+| Resident memory after one load | 11.7 MB with the media build against 10.6 MB for the plain build, both at the same step. An earlier run read 13.6 MB after 30 more key presses |
+| Release binary size | 15,195,112 bytes with the feature, 15,191,960 bytes without |
+| `:refresh` sent through `--listen`/`--send` while loading | The new file showed in the tree at once and the load went on undisturbed |
+| Selecting a text file, a folder, a failing file | The matching preview replaced the picture. A failing file shows "No preview:" with the reason |
+| User preview transformer on `.mp4` | The transformer's text was shown, not the media preview |
+| Quit with a job running | 1.4 to 1.7 s. The plain build with no preview at all takes 1.0 to 2.0 s to exit in this setup, so this delay is not from the worker. Cause not investigated |
+
+Not checked: a real Kitty, WezTerm, Ghostty or Konsole window (tmux does not draw graphics, so the picture itself was not seen, only the command that draws it), Sixel, Windows, network storage. Broot's file watcher never reported a new file in this container, with the plain build too, so file watching was exercised only through `:refresh`.
+
 ## Budgets (proposed)
 
 | Rule | Target |

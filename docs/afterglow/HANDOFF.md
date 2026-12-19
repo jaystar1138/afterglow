@@ -13,7 +13,8 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 ## Current state
 
 - M0 is done. The foundation documents and the specification are merged.
-- **M1.1 is in progress** on `feature/m1-async-preview`: asynchronous preview infrastructure with a test-only slow source. The pull request, when open, is a draft for the owner's review. Do not merge it without the owner.
+- **M1.1 is implemented** on `feature/m1-async-preview`: asynchronous preview infrastructure with a test-only slow source. Its pull request is a draft for the owner's review. Do not merge it without the owner. Evidence is in [PERFORMANCE](PERFORMANCE.md#m11-measured-on-linux).
+- The [reference review](REFERENCE-ARCHITECTURE.md) compared the design with Yazi, nnn and others. It recommends no change to M1.1.
 - Nothing past M1.1 is started. No ffmpeg, no mpv, no persistent cache, no media panel beyond one picture, no theme work, no executable rename.
 
 ## Next task after M1.1 (proposed, not approved)
@@ -23,7 +24,8 @@ Needs a portable process runner (no process groups). Do not copy FVM code before
 
 ## Not verified yet
 
-- No real terminal other than a headless pseudo-terminal has been checked. WezTerm, Konsole, Kitty and Windows Terminal are untested.
+- Terminals: M1.1 was driven only inside tmux on Linux with `TERM=xterm-kitty`, and the raw output was checked for Kitty graphics commands. No real Kitty, WezTerm, Ghostty or Konsole window has displayed a picture. Kitty on Linux is the reference terminal, WezTerm and Ghostty come second, and Konsole is for Sixel. Windows Terminal is untested.
+- Platform order: Linux first. Native Windows keeps compiling and keeps Broot's behavior, but media features there are deferred. Broot turns Kitty detection off on non-Unix systems (`src/kitty/detect_support.rs`), so no picture can appear on native Windows. M1.1 does not change that. WSL2 is a later best-effort target.
 - Nothing has been built or tested on Windows by this project's agents. PR #1 reports a Windows run that was not reproduced.
 - No measurement on rclone or other network storage.
 - FVM was read and its main behaviors confirmed in the code. It was not run (it does not build on Windows).
