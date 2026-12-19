@@ -1,12 +1,13 @@
 # Architecture
 
-Reviewed 2026-12-18 by reading the source: Broot at `6b2e5092`, FVM at `8c83d897`.
-**Verified** means read in the code or run. **Proposed** means a design nobody has built yet.
-FVM is a private repository, so its paths are named here but cannot be opened by the public.
+Reviewed 2026-12-18 and 2026-12-19 by reading the source: Broot at `6b2e5092`, and FVM's main branch of the same days.
+**Verified** means read in the code or run. **Decided** means the owner approved it. **Proposed** means a design nobody has built yet.
+FVM is a private repository. This page describes its behavior, not its code.
 
 ## Summary
 
-Build media previews **directly into Broot's preview panel, from a separate module** (strategy 3), bringing over only the FVM logic that is needed.
+Strategy 3 is **decided**: build media previews **directly into Broot's preview panel, from a separate `src/media/` module**, writing only the media logic that is needed.
+Broot owns the terminal and the event loop. FVM stays independent and private, and nothing of it is imported.
 Broot's configurable preview transformers are not enough: they freeze the interface while they work.
 A shared library can come later, if two programs really need it.
 
@@ -14,24 +15,26 @@ A shared library can come later, if two programs really need it.
 
 **Preview panel.** [`PreviewState`](../../src/preview/preview_state.rs) is kept while the selection moves.
 `AppPanelsAndInputs::update_preview` in [app_panels.rs](../../src/app/app_panels.rs) calls `PreviewState::set_selected`, which builds a [`Preview`](../../src/preview/preview.rs): an enum of `Dir`, `Image`, `Text`, `Hex`, `Tty`, `Diff`, `ZeroLen` and `IoError`.
+The panel is also rebuilt by `refresh`, which runs on every `:refresh`, including the ones the file watcher sends.
 
 **Videos today.** `Preview::new` tries an image, then text, then falls back to hex. A video has no useful preview.
 
 **Transformers block.** [`PreviewTransformer::transform`](../../src/preview/preview_transformer.rs) runs an external command with `process.spawn().and_then(|mut p| p.wait())`.
 It is called from `set_selected`, on the interface thread, with no timeout and no cancel. Results live in a `TempDir` and are lost on exit.
+When a transformer matches, the preview is built from its output with an explicit mode, so the automatic branch of `Preview::new` is not used.
 
 **Image decoding also blocks.** `ImageView::new` in [image_view.rs](../../src/image/image_view.rs) decodes on the same thread. This is existing Broot behavior.
 
-**Event loop.** `App::run` in [app.rs](../../src/app/app.rs) draws, does pending tasks, then sleeps in `Dam::next` until a terminal event or a command sequence arrives.
-A finished background job does not wake it by itself.
+**Event loop.** `App::run` in [app.rs](../../src/app/app.rs) draws, does pending tasks, then sleeps in `Dam::next` until a terminal event or a command sequence arrives. A finished background job does not wake it by itself.
+Command sequences arrive on one channel (`tx_seqs`). The file watcher, the `--cmd` argument and the remote-control server all use it.
 
-**The useful hook.** A panel can declare a pending task (`PanelState::get_pending_task`). For previews this leads to `Preview::is_partial` and `Preview::complete_loading(con, dam)`.
-[`Dam::select`](../../src/task_sync.rs) waits for either a background result or a key press, whichever is first. Git status already works this way ([status_computer.rs](../../src/git/status_computer.rs)).
+**Pending tasks and the Dam.** A panel can declare a pending task (`PanelState::get_pending_task`). `do_pending_tasks` runs it in a loop while no event is waiting.
+[`Dam::select`](../../src/task_sync.rs) waits for a background result or a key press, whichever comes first. Git status works this way ([status_computer.rs](../../src/git/status_computer.rs)).
+While a pending task waits, the sequence channel is **not** read: a watcher refresh or a `--send` command waits for the task to end.
 
-**A trap in that hook.** When a key interrupts `Dam::select`, the key is stored in `in_dam`, but `Dam::has_event` only looks at the channel.
-`do_pending_tasks` then sees "no event" and, if the task is still pending, calls it again at once, in a busy loop that never handles the key.
-Existing tasks escape because they stop being pending when interrupted. A media job would not.
-A throwaway test reproduced the mismatch; making `has_event` also check `in_dam` fixed it, with all 176 upstream tests still passing. The change is *not* in this repository.
+**A trap in that hook (reproduced on Linux).** When a key interrupts `Dam::select`, the key is held inside the `Dam`, but `Dam::has_event` only looks at the channel.
+`do_pending_tasks` then sees "no event" and, if the task is still pending, calls it again at once, in a loop that never handles the key.
+A regression test shows `has_event` is false while an event is held. Existing tasks escape because they stop being pending when interrupted. A media task that stays pending would not.
 
 **Drawing.** [`GraphicsManager`](../../src/graphics/mod.rs) picks one method:
 
@@ -41,61 +44,77 @@ A throwaway test reproduced the mismatch; making `has_event` also check `in_dam`
 | Sixel | Terminals that report it, only in builds with the optional `sixel` feature |
 | Colored half blocks | Everything else |
 
-The Kitty and Sixel renderers remember images by *path* and size. Two frames of one video must therefore be handed over under different paths: use the cached frame's path, never the video's.
+Three details matter for media:
 
-## How FVM works today (verified)
+1. The Kitty and Sixel renderers remember images by **path** and size, so each picture needs its own path identity. The Kitty renderer also **reads the file itself** when the path ends in `.png`. A picture that only exists in memory must therefore get a path that does not end in `.png`.
+2. Detecting the terminal's graphics support sends queries to the terminal, which is only safe while the input thread is parked. Broot does it right after handling an event, when `has_visible_image_preview` is true. A media preview has to count as an image preview from the moment it is created, or the first picture would trigger detection at drawing time, racing the input thread.
+3. Command sequences do not take that detection path. An image shown first through `--cmd` relies on the check at startup. This is existing behavior.
 
-- **Extraction** (`src/thumb/`): `thumbnail`, `frame_at`, `strip_frame_at` and `sheet` run ffmpeg; `info_cancellable` runs ffprobe. Results are cached on disk.
-- **Workers** (`src/worker.rs`): `Worker` keeps only the newest request. `JobCtx::is_cancelled` turns true once a newer one arrives.
-- **Processes** (`src/proc.rs`): `Registry` owns every ffmpeg process and kills whole process groups. Unix only.
-- **Scheduling** (`src/browse/preview.rs`): `Engine` waits 80 ms on a selection before extracting, and prefetches later. It is private to the crate.
-- **Images** (`src/image_kind/`): Zimage shares the same engine through the `Kind` trait.
-- **Interface** (`src/tui/`): its own ratatui screen, input loop and terminal guard. None of it can be used inside Broot.
-- **No headless mode.** `src/cli.rs` has no option to write a thumbnail and exit.
+## How FVM works today (verified, behavior only)
+
+- **Frames.** ffmpeg takes a frame, trying a fast keyframe seek first and an exact seek second. It scales and pads to 16:9. Results are cached on disk by path and modification second.
+- **Information.** ffprobe provides duration, size, resolution, video codec and frame rate, cached next to the frames.
+- **Worker.** One background thread keeps only the newest request. A job can see that it has been superseded and stop. A job may publish an early result before the final one.
+- **Processes.** Every ffmpeg process is registered, killed on cancel or exit, and killed as a whole process group. Unix only.
+- **Scheduling.** A selection waits 80 ms before extraction starts, and later frames are prefetched. Filmstrip frames use a worker of their own and are skipped on rclone mounts.
+- **Images.** A separate picker ("Zimage") shares the same engine through a small trait.
+- **Playback.** mpv is started in its own detached window and keeps running when FVM quits. Resume positions are read from mpv's own files. Watched marks are an FVM file.
+- **Interface.** FVM has its own ratatui screen, input loop and terminal handling. None of it can be used inside Broot.
+- **No headless mode.** There is no option to write a thumbnail and exit.
+- **Platform.** FVM does not compile on Windows: it uses Unix-only calls for process groups, waiting and sockets.
 
 ## The three strategies
 
 | | 1. External generator | 2. Shared library from FVM | 3. Inside Broot's preview |
 |---|---|---|---|
 | Navigation stays responsive | **No**, through transformers | Yes, but still needs the work of 3 | Yes |
-| Survives restarts | No (`TempDir`) | Yes | Yes |
-| Filmstrip, scrubbing, resume | No | Yes | Yes |
+| Survives restarts | No (`TempDir`) | Yes | Yes (M2) |
+| Filmstrip, scrubbing, resume | No | Yes | Yes (M3, M4) |
 | Changes to Broot | None | Same as 3 | A few small ones |
 | Changes to FVM | Needs a headless mode | **Large refactor** | None |
 | Works on Windows | With plain ffmpeg | Not today | Yes, with a small portable process runner |
 | Blocked by | Frozen interface | FVM is private, unlicensed and still changing its cache | Nothing technical |
 
-**Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run).
-It cannot meet the rule that previews never block navigation.
+**Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run). It cannot meet the rule that previews never block navigation.
 
 **Strategy 2** is tidy but early. It does not remove any Broot work, it would change FVM (which is off limits), and a public program cannot depend on a private, unlicensed crate.
-FVM also plans to rework its cache keys, so a library extracted now would be unstable.
 
-**Strategy 3** is recommended. It still runs ffmpeg as a separate process, so a bad video cannot crash Afterglow.
+**Strategy 3** is decided. It still runs ffmpeg as a separate process, so a bad video cannot crash Afterglow.
 
-## Proposed design
+## M1.1 design
+
+Written after reading the source, and different from the first proposal in one respect: the first plan completed the preview through the pending-task hook and `Dam::select`.
+That blocks the sequence channel for as long as the job runs (up to the job's timeout), so file watching and remote commands would stall, and it also depends on the `has_event` fix.
+The chosen design does not wait in the main loop at all.
 
 ```text
-selection moves ─► PreviewState::set_selected ─► Preview::Media (shows "loading")
-                                                     │ newest request only
-                                                     ▼
-                              media worker thread ─► cache hit? ─► ffmpeg ─► decode
-                                                     │
-   key press ──► Dam::select ◄── finished picture ───┘
-                     │
-                     └─► redraw with Broot's own ImageView
+selection moves ─► PreviewState::set_selected ─► Preview::Media (state: loading)
+                                                    │  owns a Ticket
+                                                    ▼
+                      MediaEngine: one slot, newest request wins
+                                                    │
+                        worker thread: wait 150 ms, still newest?
+                                                    │ generate (cancellable)
+                                                    ▼
+                    result ─► the ticket's own channel ─► wake the app
+                                                    │
+ tx_seqs: empty sequence ─► Dam::next wakes ─► redraw ─► view polls its ticket ─► picture
 ```
 
-- All new logic lives in `src/media/`. It knows nothing about panels, keys or the terminal.
-- `AppContext` owns the media engine, as it already owns `preview_transformers`.
-- A new selection cancels the old job: the request is replaced and its ffmpeg process is killed.
-- Waits have an upper limit, because command sequences (remote control, file watching) are not handled during `Dam::select`.
-- User-configured transformers keep priority over media previews, and files that are not media never reach the new code.
+- **`src/media/`** knows nothing about panels, keys or the terminal. It turns a path into a decoded picture, or an error, on a worker thread.
+- **One engine, one worker, one slot.** `AppContext` owns the engine, as it owns `preview_transformers`. A new request replaces the one in the slot and cancels it. At most one job runs and one waits. Nothing else is queued, so the queue cannot grow.
+- **Each request has its own result channel**, owned by the `Preview::Media` that asked for it. Replacing or dropping the preview drops the channel, which also cancels the job. A result can only reach the view that asked, so an old result cannot overwrite a newer selection. There is no shared "current request" to compare.
+- **Waiting for the delay happens on the worker.** If the slot changes during the 150 ms, nothing is started. Fast scrolling starts no work.
+- **Waking the interface.** When a job finishes, the worker sends the result, then sends an empty command sequence through the existing `tx_seqs` channel. `Dam::next` wakes, the loop redraws, and the view collects its result. No polling, no key press, no new internal command, no change to the main loop's structure. The wake is skipped when a sequence is already queued, as the watcher does.
+- **Drawing stays in the view.** `MediaView` shows a loading line, an error line, or the picture through Broot's own `ImageView`, built from the already decoded image so the interface thread never decodes.
+- **Shutdown.** The engine signals the worker and does not wait for it. Process exit ends it.
+- **Failure.** A panic in the generator becomes an error result and the worker survives. A dead worker disconnects the ticket's channel, which the view shows as an error.
+- **Routing.** In automatic mode, a path with a supported video extension goes to `Preview::Media`, unless a user transformer matched (it supplies an explicit mode) or the user chose a mode. Everything else is untouched. A `:refresh` on the same file keeps the running or finished media preview, so a busy directory under the file watcher cannot restart it forever.
+- **The generator is a seam, not a framework.** One small trait with one method. M1.1 has no production generator: media routing only happens in tests and in builds with the development feature `dev-media-sim`, which adds a two-second fake. M1.2 adds the ffmpeg generator behind the same trait.
+
+The change to `Dam::has_event` is **not** needed by this design. It is kept as a separate commit with its regression test, because the hazard is real and a pending-task design (M3 timeline work, for example) would need it.
 
 Upstream files expected to change are listed once, in [UPSTREAM](UPSTREAM.md#where-we-touch-broot).
-
-**Fallback.** If the pending-task hook proves unsuitable, a worker can wake the loop through the existing `tx_seqs` channel, as `Watcher` does.
-It must not reuse `:refresh`, which clears caches and rebuilds every panel. It would need a new internal command and more edits in `app.rs`.
 
 ## When to extract a shared library
 
