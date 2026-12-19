@@ -31,3 +31,34 @@ For changes authored by Codex, Claude or the owner provides independent review. 
 - **Handoff** — Keep decisions in [DECISIONS.md](DECISIONS.md), measurements in [PERFORMANCE.md](PERFORMANCE.md) and the next task in [HANDOFF.md](HANDOFF.md). Use GitHub for live branch and PR status. Separate standalone experiments from tests of the actual application.
 
 For documentation-only changes, verify relative links and review the changed file list. For implementation changes, report the applicable [build and test checks](../../AGENTS.md#checks) and any interactive checks performed. Mark skipped checks as unverified.
+
+## Codex operating rules
+
+### Decisions and scope
+
+Within the approved milestone, Codex can sequence tasks, investigate defects, run checks, maintain test tools and documentation on its own branches, and prepare draft PRs. Resolve routine technical choices independently. Record consequential design choices with the reason, alternatives and a way to reverse them in [DECISIONS.md](DECISIONS.md). Label proposals separately from owner decisions.
+
+Return to the owner for a new feature or milestone, a change to supported platforms or agreed behavior, licensing or private source reuse, repository permissions, automation changes or publication. State the specific decision, the recommended option and its effect. Continue unrelated approved work while waiting. Existing approval covers the same action and scope.
+
+### Choosing the next task
+
+1. Check the current fork, base commit, open PRs, branch heads and available checks. Distinguish published work from local progress reported by a contributor.
+2. Address data loss, private information exposure, crashes and broken navigation first. Then handle failed acceptance criteria, regressions and dependencies blocking the next approved task. Keep visual polish behind the core media workflow.
+3. Give each task a lead, a narrow change, files likely to overlap, a reproducible acceptance test and a stopping point. Reuse an existing PR when it covers the same change.
+4. On overlap, preserve both revisions and agree on the integration order. Continue isolated checks. Never silently replace another contributor's changes.
+
+### Review decisions
+
+| Recommendation | When to use it | Follow-up |
+|---|---|---|
+| Request changes | A reproducible defect, unsafe behavior or scope violation prevents acceptance. | Identify the affected file or workflow, impact, expected behavior and test for the fix. |
+| Hold for evidence | A required check is missing, the tested revision is stale or a conflict remains. | Name the exact check or resolution needed and who can provide it. |
+| Ready for owner decision | The reviewed change meets its acceptance criteria and known risks are documented. | Report the reviewed commit, remaining limitations and any optional improvements separately. |
+
+Compare failures against the same checks on the base revision when practical. Distinguish existing failures from regressions. A missing CI run is unverified. A standalone benchmark cannot establish application behavior. For preview changes, cover rapid selection, stale frames, cancellation and exit. For performance claims, record the inputs, environment and comparable baseline.
+
+Before recommending a merge, recheck the PR destination, current head, base changes, conflicts and outstanding reviews. If the revision changes, inspect the difference and repeat affected checks. If explicitly asked to merge, verify the authorized revision and target again immediately before acting. Afterward, confirm the result on the fork's main branch and verify affected behavior. If a regression appears, isolate it and propose a focused fix or revert. Preserve shared history.
+
+### Progress reports
+
+Report the milestone, branch or PR, reviewed revision, verified results, outstanding risks, next action and responsible contributor. Identify evidence as independently reproduced, contributor-reported or unverified. Use completed acceptance criteria to explain progress. Distinguish an open PR from merged work and a merge from a release.
