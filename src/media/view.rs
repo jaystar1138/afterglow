@@ -41,7 +41,7 @@ use {
 
 enum State {
     Loading(MediaTicket),
-    Ready(ImageView),
+    Ready(Box<ImageView>),
     Failed(String),
 }
 
@@ -77,7 +77,10 @@ impl MediaView {
         let next = match ticket.poll() {
             TicketState::Pending => return false,
             TicketState::Ready(image) => {
-                State::Ready(ImageView::from_image(picture_id(&self.path, ticket.id()), image))
+                State::Ready(Box::new(ImageView::from_image(
+                    picture_id(&self.path, ticket.id()),
+                    image,
+                )))
             }
             TicketState::Failed(message) => State::Failed(message),
         };

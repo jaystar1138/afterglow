@@ -506,9 +506,10 @@ fn replacing_a_view_cancels_its_job_and_it_cannot_overwrite_the_new_one() {
 // ---------------------------------------------------------------- previews and states
 
 fn con_with(engine: MediaEngine) -> AppContext {
-    let mut con = AppContext::default();
-    con.media = engine;
-    con
+    AppContext {
+        media: engine,
+        ..AppContext::default()
+    }
 }
 
 struct Files {
