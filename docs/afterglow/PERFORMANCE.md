@@ -59,24 +59,29 @@ The exact seek leaves out `-skip_frame nokey -noaccurate_seek`.
 
 ### M1.1 measured on Linux
 
-Same container as above. Release build with `--features dev-media-sim` (a simulated 2 s thumbnail, no ffmpeg), run inside tmux with `TERM=xterm-kitty`. The program's raw output was recorded with `script`. One run of each, so these are observations, not statistics.
+Same container as above. Release build with `--features dev-media-sim` (a simulated 2 s thumbnail, no ffmpeg). Two set-ups: tmux with `TERM=xterm-kitty`, where the program's raw output was recorded, and a **real Kitty 0.32.2** window in a virtual X display (Xvfb, software OpenGL), driven by Kitty's remote control and read back with screenshots. One run of each, so these are observations, not statistics. CPU is the sum of the process's thread run times from `/proc`.
 
 | What | Result |
 |---|---|
-| Key press to changed screen while a thumbnail is loading | 4 to 6 ms over 12 presses (this includes tmux's own capture time, so it is an upper bound) |
-| Picture appears after a 2 s load with no key press | Yes. One Kitty graphics command (`a=T`, 640×360) was written once the 2 s load finished (seen within 3.5 s of selection) |
-| 30 rapid Down and Up presses 50 ms apart, then one more | One new picture, for the final file. No picture for the 30 intermediate ones |
-| Idle CPU over 10 s after the picture appeared | 0.00 s of CPU time (resolution is one clock tick, 10 ms) |
-| CPU while the 2 s load runs | Not measured separately |
-| Threads | 4 (Broot's 3 plus `media-worker`). Unchanged after 31 selection changes. The worker is started on the first request, not at launch |
-| Resident memory after one load | 11.7 MB with the media build against 10.6 MB for the plain build, both at the same step. An earlier run read 13.6 MB after 30 more key presses |
+| Picture on screen in a real Kitty | Yes. The loading line first, then the generated picture about 2.2 s later, with no key press |
+| 46 rapid Down and Up presses in 0.9 s, ending on `z.mp4` | Screenshot 3 s later shows `z.mp4`'s picture, exact colour match with the same file loaded alone. Nothing was drawn 0.35 s after the last key |
+| Leave a file 1.0 s into its load, move to another | The first file's picture never appeared in screenshots at 0.6, 1.6, 2.4 and 3.9 s. The second file's appeared by 2.4 s |
+| Close the preview panel during a load, then 3.2 s | Nothing drawn, no stray picture. Re-opening the panel loads the current file's picture |
+| Resize the window while loading (three sizes in 1 s) and while a picture is shown | The picture appears at the final layout, scaled to the new panel, with no leftover pixels |
+| Key press to changed screen while a thumbnail loads (tmux) | 4 to 6 ms, an upper bound that includes tmux's capture time |
+| CPU, idle, 3 s | 0.3 to 0.4 ms (0.01% of one core), before and after |
+| CPU, selecting a file: 150 ms wait, 2 s simulated load, drawing | 5.2 to 5.3 ms over a 3 s window (0.17% of one core). The `media-worker` thread used 0.8 ms of that |
+| CPU, 45 rapid key presses then a 3 s wait | 11.3 ms over 3.65 s (0.31% of one core), `media-worker` 1.1 ms |
+| Threads | 4 (Broot's 3 plus `media-worker`). Unchanged by rapid navigation. The worker is started on the first request |
+| Resident memory, after one load | 11.7 MB with the media build against 10.6 MB for the plain build, same step (tmux run) |
 | Release binary size | 15,195,112 bytes with the feature, 15,191,960 bytes without |
-| `:refresh` sent through `--listen`/`--send` while loading | The new file showed in the tree at once and the load went on undisturbed |
-| Selecting a text file, a folder, a failing file | The matching preview replaced the picture. A failing file shows "No preview:" with the reason |
-| User preview transformer on `.mp4` | The transformer's text was shown, not the media preview |
-| Quit with a job running | 1.4 to 1.7 s. The plain build with no preview at all takes 1.0 to 2.0 s to exit in this setup, so this delay is not from the worker. Cause not investigated |
+| `:refresh` through `--listen` and `--send` while loading | The new file showed in the tree at once and the load went on undisturbed |
+| Text file, folder, failing file, user transformer on `.mp4` | The matching preview replaced the picture. A failing file shows "No preview:" and the reason. The transformer's text won over the media preview |
+| Time from the quit key to process exit, traced with `strace -f` | **9 ms** in the plain build and **6 ms** in the media build with a job running |
 
-Not checked: a real Kitty, WezTerm, Ghostty or Konsole window (tmux does not draw graphics, so the picture itself was not seen, only the command that draws it), Sixel, Windows, network storage. Broot's file watcher never reported a new file in this container, with the plain build too, so file watching was exercised only through `:refresh`.
+**The "slow quit" in the first version of this table was a measurement artifact.** Polling for the process to disappear saw 1.0 to 2.0 s, but the trace shows the process exits within 10 ms of the key, with or without a job running. The delay was tmux taking that long to reap the pane's process. No shutdown delay exists in Broot or in this change.
+
+Not checked: WezTerm, Ghostty and Konsole windows, Sixel, native Windows, WSL2, network storage. The virtual display uses software rendering, so Kitty's own drawing speed says nothing about real hardware. Broot's file watcher reported nothing in this container, in the plain build too, so file watching was exercised only through `:refresh`.
 
 ## Budgets (proposed)
 

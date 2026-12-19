@@ -172,7 +172,7 @@ Classes:
 | Problem | A thumbnail should cost one keyframe decode, not a full decode with every stream |
 | Yazi does | Reads the duration with ffprobe and skips cover art (`attached_pic`). Seeks by percent of the duration, 5 percent by default and never past 95 percent. Runs ffmpeg with one thread, no audio, no subtitles, no data streams, and `-skip_frame nokey`. Scales down to the pane width with a fast filter. Checks that the output file is not empty |
 | Afterglow today | M1.2 not started. FVM seeks to 20 seconds, then refines, and pads to 16:9 |
-| Improvement | Use the flags above in M1.2 (`-an -sn -dn`, one thread, keyframe-only seek first). Keep FVM's behavior for the seek time and the short-clip fallback, since FVM is the reference. Treat zero-byte output as failure. Measure fast seek against exact seek on the four formats. [Baseline numbers](PERFORMANCE.md) already show 75 to 454 ms |
+| Improvement | Use `-an -sn -dn` and one thread in M1.2. **Do not rely on `-skip_frame nokey`.** On a clip with a single keyframe at the start (a screen recording, a short or low frame rate clip) `-ss 20 -skip_frame nokey` exits with status 0 and writes zero bytes. This was found by Codex's validation branch and reproduced here (FFmpeg 6.1.1, 24 s clip at 5 fps, one keyframe: 0 bytes with the flag, 22,887 bytes without). Keep FVM's seek time and short-clip fallback. Always check that the output decodes to a picture, and on an empty result retry once, at the start of the file, within the same deadline. Measure the fast keyframe path against normal seeking on long real clips before choosing it. [Baseline numbers](PERFORMANCE.md) show 75 to 454 ms |
 | Benefit | Lower CPU per thumbnail, fewer threads competing with the interface |
 | Cost | Low. Command-line flags only |
 | License | MIT. Behavior only. The flags are ffmpeg's own and are not Yazi's code |
@@ -476,7 +476,7 @@ Classes:
 
 Ranked by benefit against effort. None changes M1.1.
 
-1. **Cheap ffmpeg flags, a process group and a timeout (R8, R4), M1.2.** The biggest gain for the least work. One keyframe decode with no audio and one thread, and a kill that actually stops the child. Without it, fast scrolling would leave decoders running.
+1. **Owned, time-limited ffmpeg children and a checked result (R4, R8), M1.2.** The biggest gain for the least work. Start ffmpeg with no audio and one thread, kill its process group on cancel, timeout or quit, and accept the picture only if it decodes, with one retry from the start of the file. Without it, fast scrolling would leave decoders running, and some clips would show nothing at all.
 2. **Measure memory and idle CPU in every milestone (R16), M1.3.** An hour of work. It is what keeps the program light, which is nnn's real lesson.
 3. **Decode limits on images (R11), M1.2 and M3.** A few lines using the `image` crate we already have. It stops a hostile file from using gigabytes.
 4. **A cache key that includes size, modification time and output size, and a size-limited cache (R9, R10), M2.** Without it, a replaced file shows an old frame and the cache grows forever, which is exactly what Yazi's cache does today.
@@ -509,6 +509,24 @@ Honorable mention: mpv resume through its own options and IPC (R25) is the right
 | mpv | GPL-2.0 or later, LGPL parts | Run as a separate program. No linking, no copied code |
 
 Flags and commands such as ffmpeg's `-skip_frame nokey` are ffmpeg's own interface, not any of these projects' code. Licenses were read from each project's `LICENSE` file on the date above. Any decision to bring in code needs the owner's review first.
+
+## Review of Codex's validation branches
+
+Reviewed on 2026-12-19, before any design of real frame extraction. The branches are `codex/media-validation` (`b98e91e1`), `codex/preview-research` (`82a841fb`) and `codex/media-fixtures` (`66c2b29e`), all based on `1f3abd5`, before this work existed. Nothing in them was modified or merged here. Where a result could be checked in this container it was.
+
+| Finding in Codex's branches | Checked here | Effect on the plan |
+|---|---|---|
+| A successful FFmpeg exit can leave zero bytes. A keyframe-only seek on a clip with sparse keyframes gives nothing | **Reproduced.** 0 bytes with `-skip_frame nokey`, 22,887 without, exit status 0 both times | R8 corrected above. M1.2 must decode-check the output and fall back once |
+| Cancelling an owned child is fast: about 1 ms right after launch, 3 to 8 ms later, reaped every time | **Reproduced** with `lifecycle.py`: median 1.1, 3.3, 3.3, 3.3 ms, maximum 7.5 ms, ten runs each | Kill and reap is cheap, so a short deadline for cleanup at quit is realistic |
+| Dropping a Rust `Child` neither stops nor reaps it. A fire-and-forget shutdown needs its own cleanup path | Agrees with R4 and R18. In M1.1 there is no child yet. `MediaEngine::shutdown` is where the kill must go | M1.2 task: shutdown signals, then waits a short bounded time for the child to be reaped. Test a blocked mount separately |
+| Check the cache on the worker before the 150 ms delay | Not tested (no cache yet). Sound: the current design waits first, which would make every cache hit cost 150 ms against a 100 ms budget | M2 task, recorded in R9 |
+| Give the renderer a distinct path for each frame, because the Kitty and Sixel renderers cache by path | Already done in M1.1 (`picture_id` adds a request number, never ends in `.png`). Real Kitty showed the correct picture after A → B → A and after rapid changes | Nothing to change. Keep the rule for M1.2 |
+| 4K H.264 at normal seek takes 301 ms median, so 150 ms of delay leaves little of a 500 ms target | Not reproduced (the 4K clip was not generated here). Noted | Measure the whole path in M1.3 on long real files |
+| The benchmark tables use synthetic clips | Agrees. Both groups of numbers say so | Treat as shape, not as product figures |
+
+Disagreement: none of substance. Differences of emphasis. Codex prefers normal seek first and zero as the fallback. FVM, and the first version of R8, prefer a fast keyframe seek then an exact one. Proposed for the M1.2 design, for review: start from Codex's order, since the empty result is a hard failure and the cost difference is small on the four clips measured, and keep FVM's seek time and short-clip rule. Not decided.
+
+**File overlap.** `codex/preview-research` creates `docs/afterglow/REFERENCE-ARCHITECTURE.md`, the same path as this file, with different content. The two will conflict when both are merged. Suggested order, for the owner and Codex to agree: this file stays at this path because the owner named it. Codex's branch keeps its text under a new name such as `PREVIEW-STRATEGY-REVIEW.md`, and both link to each other. Nothing was changed on Codex's branch.
 
 ## What this review did not do
 

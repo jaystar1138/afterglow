@@ -86,10 +86,10 @@ Kept from the specification. A box is checked only with a linked test or a recor
 
 | Done | Stage | Capability and approach | Evidence required |
 |---|---|---|---|
-| [~] | M1.1 | VP-02 · Background worker with a test-only slow image | During a two-second delay, navigate A → B → A, search, switch to text, close and quit. No stale result, extra keypress, freeze or growing queue. **Partly done:** all of it was checked in tmux on Linux with a simulated 2 s source, and by 33 automated tests. Not checked in a real Kitty, WezTerm, Ghostty or Konsole window, and not on Windows. `[~]` means evidence exists but the terminal check is not complete. |
+| [~] | M1.1 | VP-02 · Background worker with a test-only slow image | During a two-second delay, navigate A → B → A, search, switch to text, close and quit. No stale result, extra keypress, freeze or growing queue. **Partly done.** Checked in a real Kitty 0.32.2 window (virtual display): rapid A to B, leaving a file mid-load, closing the panel and resizing during a load all end on the newest file with no stray picture. 33 automated tests cover the same cases. Not checked in WezTerm, Ghostty or Konsole, and not on Windows. `[~]` means evidence exists but the terminal check is not complete. |
 | [ ] | M1.2 | VP-01–03 · FFmpeg frame | Display each initial format and a short clip. Missing tools and damaged input leave browsing usable. |
 | [ ] | M1.3 | FS-01–12 · Existing Broot behavior | Scroll through 100 videos, return to normal previews and exit during extraction. Verify no leftover child processes. |
-| [ ] | M2 | VP-10 · Local persistent cache | Restart, reuse a frame, replace the file, change seek time and corrupt the cache. Verify regeneration and safe pruning. |
+| [ ] | M2 | VP-10 · Local persistent cache | Restart, reuse a frame, replace the file, change seek time and corrupt the cache. Verify regeneration and safe pruning. The M1.1 refresh guard compares the path only, so also verify that replacing the selected file restarts its job (required in M1.2). |
 | [ ] | M2 | MI-01–09, MI-12 · Independent metadata using FFprobe | Check a known file and a silent video. A failed probe leaves the frame visible. |
 | [ ] | M3 | VP-04–09, VP-11 · Native panel | Inspect nine frames, five-frame strip and timeline. Scrub and resize without distortion or stale frames. |
 | [ ] | M3 | IM-01–05 · Extend Broot image viewing where needed | Verify rotated, large and unsupported images, text fallback and external viewing. |

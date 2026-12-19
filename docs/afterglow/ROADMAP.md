@@ -41,6 +41,8 @@ Design and decisions: [ARCHITECTURE](ARCHITECTURE.md#m11-design), [DECISIONS](DE
 - ffmpeg integration for MP4, MKV, AVI and WebM, with the short-clip fallback.
 - Process cancellation and timeouts, portable to Windows.
 - Corrupt, unsupported and missing-tool handling with a message in the panel.
+- Own every ffmpeg child: process group on Unix, a deadline, kill and reap on cancel, timeout and quit. Accept a picture only if it decodes. A successful exit can leave zero bytes, so retry once from the start of the file within the same deadline ([review](REFERENCE-ARCHITECTURE.md#review-of-codexs-validation-branches)).
+- Restart a media preview on a refresh when the file's size or modification time changed. M1.1 compares the path only ([limitation](ARCHITECTURE.md#m11-design)).
 
 ### M1.3: Initial stability validation
 
@@ -60,7 +62,7 @@ Done when all of these are true:
 
 ## M2: Media processing and caching
 
-Persistent thumbnail cache with atomic writes, metadata extraction, cache invalidation and size limit, background job management, remote storage rules, gentle prefetch on local disks.
+Persistent thumbnail cache keyed by path, size, modification time, seek position and size (the same file identity as the M1.2 refresh check), checked on the worker before the 150 ms wait, with atomic writes, metadata extraction, cache invalidation and size limit, background job management, remote storage rules, gentle prefetch on local disks.
 Decide here whether a shared media library is justified, using the test in [ARCHITECTURE](ARCHITECTURE.md#when-to-extract-a-shared-library).
 
 ## M3: Functional media panel
