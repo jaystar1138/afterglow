@@ -13,18 +13,33 @@ Afterglow is a fork of [Canop/broot](https://github.com/Canop/broot) with its fu
 
 ## Baseline build and tests
 
-Run on 2026-12-18 on Windows 11, rustc 1.100.0 (MSVC), with no source changes.
+**Linux** (primary), 2026-12-19, rustc 1.97.0, Ubuntu container, no source changes:
 
 | Command | Result |
 |---|---|
-| `cargo test --locked` | 176 passed, 0 failed |
-| `cargo test --locked --features sixel` | 199 passed, 0 failed |
-| `cargo build --release --locked` | Passed, `broot.exe` is 15.7 MB |
+| `cargo check --locked` | Passed |
+| `cargo test --locked` | 187 unit + 7 integration passed, 0 failed |
+| `cargo test --locked --features sixel` | 210 unit + 7 integration passed, 0 failed |
+| `cargo clippy --locked --all-targets` | Passed with warnings (1 in the library, 18 more in test code), all already in upstream |
+| `cargo build --release --locked` | Passed |
+| `cargo fmt --check` | **Fails on unmodified upstream** (489 differing hunks). Do not reformat upstream files to fix it. Format only new files |
 
-Cargo prints one warning, also on unmodified upstream: the `umask` dependency is unused (on Windows).
+**Windows**, reported in PR #1 on 2026-12-18 with rustc 1.100.0 (MSVC), not reproduced here: `cargo test --locked` 176 passed, with `--features sixel` 199 passed, release build passed. The counts differ from Linux because some tests only exist on Linux.
+Cargo prints one warning on Windows, also on unmodified upstream: the `umask` dependency is unused.
 
-Not run here: Linux, macOS, the minimum Rust version (1.85), and any real terminal.
+Not run: macOS, the minimum Rust version (1.85), and any real terminal.
 Upstream's own [CI run for this commit](https://github.com/Canop/broot/actions/runs/50356032270) passed on Linux, on Windows, and for the 1.85 check.
+
+## Inherited GitHub workflows
+
+Reviewed 2026-12-19. The fork carries one workflow, `.github/workflows/tests.yml`, which runs on pushes and pull requests to `main`:
+
+- build and test with `--features sixel` on Ubuntu and on Windows;
+- a `cargo +1.85 check --all-targets` job for the minimum Rust version.
+
+It uses no secrets, publishes nothing and needs no change to be safe to enable. Two limits: it does not use `--locked`, and the minimum-version job does not build the `sixel` feature, which needs Rust 1.90.
+Also inherited: `.github/FUNDING.yml`, which points at Broot's maintainer, and Broot's two issue templates.
+Issues are currently switched off on the fork. These are the owner's to decide ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
 
 ## Upstream's rules on AI
 
@@ -41,14 +56,17 @@ The fewer upstream lines we change, the easier every sync is. Proposed for M1 (n
 | File | Change | Upstream commits in the last 6 months |
 |---|---|---|
 | `src/media/` | New folder, all the real logic | 0 |
-| `src/lib.rs` | Declare the module | 5 |
-| `src/task_sync.rs` | `has_event` also checks the held event | 0 |
-| `src/app/app_context.rs` | Hold the media engine | 16 |
-| `src/preview/preview.rs` | Add the `Media` kind of preview | 8 |
-| `src/image/image_view.rs` | Build a view from an already decoded picture | 9 |
-| `src/conf/conf.rs` | Media settings | 11 |
+| `Cargo.toml` | One optional feature, `dev-media-sim` | n/a |
+| `src/lib.rs` | Declare the module | 3 |
+| `src/task_sync.rs` | `has_event` also checks the held event (separate commit, not needed by the M1.1 design) | 1 |
+| `src/app/app.rs` | Give the media engine the sequence sender | n/a |
+| `src/preview/preview_state.rs` | Keep a media preview on `:refresh` | n/a |
+| `src/app/app_context.rs` | Hold the media engine | 14 |
+| `src/preview/preview.rs` | Add the `Media` kind of preview | 6 |
+| `src/image/image_view.rs` | Build a view from an already decoded picture | 3 |
+| `src/conf/conf.rs` | Media settings (later, not M1.1) | 7 |
 
-Upstream made 192 commits in those six months, 47 of them touching the preview, image, graphics or main app code. Conflicts there are certain over time, so edits must stay small.
+Upstream made 102 commits in the six months to 2026-12-19 (counted again on 2026-12-19; PR #1 said 192), 30 of them touching the preview, image, graphics or app folders. Conflicts there are certain over time, so edits must stay small.
 
 ## Staying in sync
 

@@ -2,8 +2,32 @@
 
 ## Measured baseline
 
+Two machines. These are reference points, not promises. Linux is the primary platform.
+
+### Linux (measured 2026-12-19, reproducible)
+
+A cloud container: 4 vCPU Intel Xeon 2.3 GHz, 16 GB, local disk, ffmpeg 6.1.1, Broot `6b2e5092` release build, no terminal attached. Seven runs each, sorted.
+
+| What | Median | Runs (ms) |
+|---|---|---|
+| Broot: list a folder of 10,000 empty files, then quit | 190 ms | 179 182 189 190 191 203 204 |
+| Broot: filter that folder by name, then quit | 199 ms | 170 186 187 199 204 217 218 |
+
+One 1280×720 frame taken 20 seconds into a generated 60-second 1080p test pattern (`testsrc2`, 30 fps):
+
+| Clip | Fast keyframe seek | Exact seek | ffprobe |
+|---|---|---|---|
+| MP4 (H.264) | 168 ms | 307 ms | 53 ms |
+| MKV (H.264) | 162 ms | 285 ms | 48 ms |
+| AVI (MPEG-4) | 75 ms | 91 ms | 35 ms |
+| WebM (VP9) | 454 ms | 357 ms | 66 ms |
+
+On this machine a frame takes 75 to 450 ms, longer than on the Windows desktop below. The generated clips have one keyframe interval and no audio, so real files will differ.
+Not measured: rclone or network storage, real long videos, drawing time in a real terminal, memory use.
+
+### Windows (reported in PR #1, not reproduced here)
+
 2026-12-18, one Windows 11 desktop (16 threads, local SSD), Broot `6b2e5092` release build, ffmpeg 9.1. Seven runs each.
-These are reference points for this machine, not promises.
 
 | What | Median | Slowest |
 |---|---|---|
@@ -19,7 +43,7 @@ One 1280×720 frame taken 20 seconds into a generated 60-second 1080p clip:
 | AVI (MPEG-4) | 57 ms | 87 ms | 24 ms |
 | WebM (VP9) | 191 ms | 157 ms | 30 ms |
 
-**What this means.** Even in the best case (short clip, fast disk) a frame takes 60 to 190 ms. Doing that on the interface thread for every key press would be clearly felt, and real files on slow storage will be worse.
+**What this means.** Even in the best case (short clip, fast disk) a frame takes 60 to 450 ms across both machines. Doing that on the interface thread for every key press would be clearly felt, and real files on slow storage will be worse.
 
 Commands:
 
@@ -31,7 +55,7 @@ ffmpeg -y -v error -skip_frame nokey -noaccurate_seek -ss 20 -i CLIP -an -sn -fr
 
 The exact seek leaves out `-skip_frame nokey -noaccurate_seek`.
 
-**Not measured:** rclone or any network storage, Linux, real long videos, drawing time in a real terminal, memory use.
+**Not measured on Windows:** rclone or any network storage, real long videos, drawing time in a real terminal, memory use.
 
 ## Budgets (proposed)
 

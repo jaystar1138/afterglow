@@ -5,7 +5,7 @@
 Afterglow is a terminal file manager built on [Broot](https://github.com/Canop/broot), with video previews based on FVM, a terminal video browser by the same owner as this fork.
 Broot does the file management. Afterglow adds one thing: a media-aware preview panel.
 
-> **Status: planning.** There is no Afterglow feature code yet. Building this repository today gives you an unmodified Broot.
+> **Status: M0 (foundation) done, M1.1 (asynchronous preview infrastructure) in review.** Until M1.2 lands, a normal build behaves like unmodified Broot: no video file is routed to the media preview.
 
 ## Documents
 

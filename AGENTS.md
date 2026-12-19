@@ -22,7 +22,7 @@ The rules below are for work inside `jaystar1138/afterglow`, where the owner has
 
 ## Before you start
 
-1. Read [AFTERGLOW.md](AFTERGLOW.md), [DECISIONS](docs/afterglow/DECISIONS.md) and [HANDOFF](docs/afterglow/HANDOFF.md).
+1. Read [AFTERGLOW.md](AFTERGLOW.md), [SPEC.md](SPEC.md) (the master specification), [DECISIONS](docs/afterglow/DECISIONS.md) and [HANDOFF](docs/afterglow/HANDOFF.md).
 2. Do not start a milestone or a feature without the owner's approval.
 3. When the docs and the code disagree, trust the code, then fix the doc.
 
@@ -32,6 +32,7 @@ The rules below are for work inside `jaystar1138/afterglow`, where the owner has
 - Never change the FVM repository, or copy FVM code here before the owner has settled its license.
 - Never merge, tag, release or force-push unless the owner asks.
 - Never put secrets, private paths or personal media names in this public repository.
+- Never commit FVM file paths, function names or source excerpts. Describe behavior. Keep any detailed mapping local and uncommitted.
 
 ## Code
 
@@ -47,9 +48,14 @@ The rules below are for work inside `jaystar1138/afterglow`, where the owner has
 ## Checks
 
 ```sh
+cargo check --locked
 cargo test --locked
 cargo test --locked --features sixel
+cargo clippy --locked --all-targets
+cargo build --release --locked
 ```
+
+`cargo fmt --check` already fails on upstream's code. Format only the files you add.
 
 Say exactly what you ran and where. A check that did not run is "not verified", never "passed".
 Update the affected documents in the same pull request. Pull requests go to this fork only: `gh pr create --repo jaystar1138/afterglow`.

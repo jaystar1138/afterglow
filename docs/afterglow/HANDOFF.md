@@ -4,29 +4,29 @@ For whoever continues, human or agent. Git and GitHub hold the state of branches
 
 ## Start here
 
-Read the [product specification](../../SPEC.md) and track verification in the [media checklist](FVM-PARITY.md).
+Read the [product specification](../../SPEC.md) (the master document) and track verification in the [media checklist](FVM-PARITY.md).
 
-1. Read [DECISIONS](DECISIONS.md). Question 1 must be answered before any code is written, and question 2 before any FVM code is brought here. If they are open, stop and ask the owner.
+1. Read [DECISIONS](DECISIONS.md). The strategy is decided. The open questions are listed at the end; none blocks M1.1 or M1.2 design, but FVM's license (question 2) must be settled before any FVM code is copied.
 2. Read [ARCHITECTURE](ARCHITECTURE.md), then [UPSTREAM](UPSTREAM.md#safety) and set up the two safety commands in your clone.
-3. Run the baseline tests before changing anything.
+3. Run the baseline checks before changing anything ([UPSTREAM](UPSTREAM.md#baseline-build-and-tests) lists what passes today and what already fails).
 
-## First implementation task (proposed, not approved)
+## Current state
 
-**Make the preview panel wait for a slow result without freezing.** This is step 1 of [M1](ROADMAP.md#m1-first-light-v010).
+- M0 is done. The foundation documents and the specification are merged.
+- **M1.1 is in progress** on `feature/m1-async-preview`: asynchronous preview infrastructure with a test-only slow source. The pull request, when open, is a draft for the owner's review. Do not merge it without the owner.
+- Nothing past M1.1 is started. No ffmpeg, no mpv, no persistent cache, no media panel beyond one picture, no theme work, no executable rename.
 
-- Fix `Dam::has_event` so it also reports the held event, with a test.
-- Add `Preview::Media`, which shows "loading" and is completed by `complete_loading` through `Dam::select`.
-- Feed it from a test-only fake source that sleeps two seconds and returns a solid-color picture. No ffmpeg.
+## Next task after M1.1 (proposed, not approved)
 
-Done when keys respond instantly during the sleep, moving on drops the old result, CPU stays idle while waiting, and all upstream tests pass.
-If this does not work, use the fallback described in [ARCHITECTURE](ARCHITECTURE.md#proposed-design) before writing anything else.
+**M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: fast keyframe seek, then exact seek, short-clip fallback, check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
+Needs a portable process runner (no process groups). Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
 
 ## Not verified yet
 
-- Nothing has been built or tested on Linux by us, and no real terminal has been checked.
+- No real terminal other than a headless pseudo-terminal has been checked. WezTerm, Konsole, Kitty and Windows Terminal are untested.
+- Nothing has been built or tested on Windows by this project's agents. PR #1 reports a Windows run that was not reproduced.
 - No measurement on rclone or other network storage.
-- The proposed design has not been built. Only the `has_event` fix was tried, in a copy that was thrown away.
-- FVM was read, not run. It does not compile on Windows, where this review was done.
+- FVM was read and its main behaviors confirmed in the code. It was not run (it does not build on Windows).
 
 ## Ground rules
 
