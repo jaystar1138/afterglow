@@ -1,5 +1,7 @@
 # Roadmap
 
+[Product requirements](../../SPEC.md) · [Acceptance checklist](FVM-PARITY.md)
+
 Each milestone needs the owner's approval to start. Later milestones are intentions, not designs.
 
 ## M0: Research and baseline
@@ -15,10 +17,9 @@ Select an MP4, MKV, AVI or WebM file and see one frame of it in Broot's preview 
 
 Suggested order, one small pull request each:
 
-1. **Non-blocking slot.** A media preview that shows "loading", then a picture from a fake slow source. No ffmpeg yet. Proves the riskiest part first.
-2. **Frame extraction.** Run ffmpeg with cancel and timeout, and replace the fake source.
-3. **Cache.** Keep finished frames on disk, written atomically.
-4. **Finish.** Missing-ffmpeg message, a setting to switch media previews off, usage docs.
+1. **M1.1 · Asynchronous preview.** A media preview that shows "loading", then a picture from a test-only slow source. No ffmpeg yet. Proves the riskiest part first.
+2. **M1.2 · Frame extraction.** Run ffmpeg with cancel and timeout, and replace the fake source.
+3. **M1.3 · Validation.** Rapid scrolling, shutdown, Linux and Windows checks, remote storage, Missing-ffmpeg message, a setting to switch media previews off, usage docs.
 
 Done when:
 
@@ -29,26 +30,27 @@ Done when:
 - [ ] Text, image, hex, diff and folder previews are unchanged, and all upstream tests pass
 - [ ] Checked by hand in WezTerm and Konsole, on a local disk and on an rclone mount
 
-## M2: Shared media engine
+## M2: Media engine and caching
 
-Media details (duration, size, codec), cache size limit, gentle prefetch on local disks, and slow-storage rules.
+Atomic persistent frame cache, invalidation, media details (duration, size, codec), cache size limit, gentle prefetch on local disks, and slow-storage rules.
 Decide here whether a shared `fvm-media` library is justified, using the test in [ARCHITECTURE](ARCHITECTURE.md#when-to-extract-a-shared-library).
 
 ## M3: Interactive media deck
 
-Large preview, five-frame filmstrip, timeline scrubbing, contact sheets, and a layout that adapts to small panels.
+Large preview, five-frame filmstrip, timeline scrubbing, contact sheets, and a layout that adapts to small panels. Verify image orientation, large images and external viewing.
 
 ## M4: Playback
 
-mpv integration, resume progress, watched marks, short clip previews.
+mpv integration, resume progress, watched marks, short clip previews, ordered playlists and playback from the selected frame. Restore selection and scroll position.
 
-## M5: Visual identity
+## M5: Core stabilization
 
-Coastal Sunset as the proposed signature theme, plus Synthwave, Aurora, Ember and Gruvbox. Classic Broot stays available. Animations are optional.
-Themes should be ordinary Broot skin files wherever possible.
+Run the [media checklist](FVM-PARITY.md) before visual redesign. Verify large folders, network and rclone storage, memory and CPU, terminal compatibility, cache integrity and a rehearsed upstream sync. Keep the [upstream schedule](UPSTREAM.md#staying-in-sync) throughout development.
 
-## M6: Stabilization
+## M6: Visual identity
 
-Large folders, network storage, memory and CPU, terminal compatibility, cache integrity, and a rehearsed upstream sync.
+Refine the layout and offer optional themes and animation. Preserve Classic. Prefer existing Broot skin files.
 
-Upstream syncing does not wait for M6: see the schedule in [UPSTREAM](UPSTREAM.md#staying-in-sync).
+## M7: Extensions
+
+Explore gallery views, zoom, pan and audio features after the core workflow is proven.

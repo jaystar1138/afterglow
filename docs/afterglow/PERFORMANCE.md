@@ -38,8 +38,8 @@ The exact seek leaves out `-skip_frame nokey -noaccurate_seek`.
 | Rule | Target |
 |---|---|
 | Work on the interface thread when a media file is selected | under 5 ms |
-| Wait before starting ffmpeg, so fast scrolling starts nothing | 80 ms (FVM's value) |
-| Cached frame on screen after that wait | under 100 ms |
+| Wait before starting ffmpeg, so fast scrolling starts nothing | 150 ms on a cache miss per the [specification](../../SPEC.md#performance-and-acceptance) |
+| Cached frame on screen from selection, skipping the delay | under 100 ms |
 | ffmpeg processes for the selected file in M1 | 1 |
 | Time for a cancelled ffmpeg to be gone | under 200 ms |
 | Work before any file is selected | none |
