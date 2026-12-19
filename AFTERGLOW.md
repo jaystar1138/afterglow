@@ -12,6 +12,7 @@ Broot does the file management. Afterglow adds one thing: a media-aware preview 
 | Read this | To learn |
 |---|---|
 | [Product specification](SPEC.md) | Required behavior and core acceptance criteria |
+| [Repository management](docs/afterglow/REPOSITORY-MANAGEMENT.md) | Roles, parallel work, review and merge approval |
 | [FVM parity](docs/afterglow/FVM-PARITY.md) | Media feature checks and evidence |
 | [VISION](docs/afterglow/VISION.md) | What Afterglow is, and what it is not |
 | [ARCHITECTURE](docs/afterglow/ARCHITECTURE.md) | How Broot works, the three strategies compared, the recommendation |

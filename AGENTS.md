@@ -22,7 +22,7 @@ The rules below are for work inside `jaystar1138/afterglow`, where the owner has
 
 ## Before you start
 
-1. Read [AFTERGLOW.md](AFTERGLOW.md), [SPEC.md](SPEC.md) (the master specification), [DECISIONS](docs/afterglow/DECISIONS.md) and [HANDOFF](docs/afterglow/HANDOFF.md).
+1. Read [repository management](docs/afterglow/REPOSITORY-MANAGEMENT.md), [AFTERGLOW.md](AFTERGLOW.md), [SPEC.md](SPEC.md) (the master specification), [DECISIONS](docs/afterglow/DECISIONS.md) and [HANDOFF](docs/afterglow/HANDOFF.md).
 2. Do not start a milestone or a feature without the owner's approval.
 3. When the docs and the code disagree, trust the code, then fix the doc.
 
