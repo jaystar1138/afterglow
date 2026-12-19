@@ -1,0 +1,657 @@
+//! Deterministic tests: generators are gated by channels and condition
+//! variables, never by sleeping, and waits only have a generous deadline so
+//! that a broken implementation fails instead of hanging.
+
+use {
+    super::{
+        CancelToken,
+        MediaEngine,
+        MediaError,
+        MediaView,
+        ThumbnailSource,
+        TicketState,
+        is_media_path,
+        sequence_waker,
+    },
+    crate::{
+        app::{
+            AppContext,
+            PanelState,
+        },
+        command::Sequence,
+        pattern::InputPattern,
+        preview::{
+            Preview,
+            PreviewMode,
+            PreviewState,
+        },
+        task_sync::{
+            Dam,
+            Either,
+        },
+    },
+    image::{
+        DynamicImage,
+        RgbImage,
+    },
+    std::{
+        collections::HashSet,
+        fs,
+        path::{
+            Path,
+            PathBuf,
+        },
+        sync::{
+            Arc,
+            Condvar,
+            Mutex,
+            mpsc::{
+                self,
+                Receiver,
+                Sender,
+                TryRecvError,
+            },
+        },
+        thread,
+        time::Duration,
+    },
+    termimad::{
+        TimedEvent,
+        crossbeam::channel,
+    },
+};
+
+/// long enough to never matter on a healthy run
+const DEADLINE: Duration = Duration::from_secs(20);
+/// a delay which never ends during a test: the test ends it with `set_delay`
+const NEVER: Duration = Duration::from_secs(3600);
+
+#[derive(Default)]
+struct Gates {
+    released: Mutex<HashSet<String>>,
+    cond: Condvar,
+}
+
+impl Gates {
+    fn release(
+        &self,
+        name: &str,
+    ) {
+        self.released.lock().unwrap().insert(name.to_string());
+        self.cond.notify_all();
+    }
+    fn wait(
+        &self,
+        name: &str,
+    ) {
+        let mut released = self.released.lock().unwrap();
+        while !released.contains(name) {
+            released = self.cond.wait(released).unwrap();
+        }
+    }
+}
+
+/// Behaves according to the start of the file name:
+/// `gate…` waits until released, ignoring cancellation,
+/// `hang…` waits for its cancellation, `boom…` panics, `fail…` fails,
+/// anything else returns at once.
+struct TestSource {
+    started: Mutex<Sender<String>>,
+    cancel_seen: Mutex<Sender<String>>,
+    gates: Arc<Gates>,
+}
+
+impl ThumbnailSource for TestSource {
+    fn generate(
+        &self,
+        path: &Path,
+        cancel: &CancelToken,
+    ) -> Result<DynamicImage, MediaError> {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        self.started.lock().unwrap().send(name.clone()).unwrap();
+        if name.starts_with("gate") {
+            self.gates.wait(&name);
+        } else if name.starts_with("hang") {
+            assert!(cancel.wait_timeout(DEADLINE), "never cancelled");
+            self.cancel_seen.lock().unwrap().send(name).unwrap();
+            return Err(MediaError::Cancelled);
+        } else if name.starts_with("boom") {
+            panic!("the generator panics, as a test");
+        } else if name.starts_with("fail") {
+            return Err(MediaError::Failed("nope".to_string()));
+        }
+        Ok(DynamicImage::ImageRgb8(RgbImage::new(4, 2)))
+    }
+}
+
+struct Rig {
+    engine: MediaEngine,
+    started: Receiver<String>,
+    cancel_seen: Receiver<String>,
+    wakes: Receiver<()>,
+    gates: Arc<Gates>,
+}
+
+impl Rig {
+    fn new(delay: Duration) -> Self {
+        let (started_tx, started) = mpsc::channel();
+        let (cancel_tx, cancel_seen) = mpsc::channel();
+        let (wake_tx, wakes) = mpsc::channel();
+        let gates = Arc::new(Gates::default());
+        let source = TestSource {
+            started: Mutex::new(started_tx),
+            cancel_seen: Mutex::new(cancel_tx),
+            gates: Arc::clone(&gates),
+        };
+        let engine = MediaEngine::new(Arc::new(source), delay);
+        engine.set_waker(move || {
+            let _ = wake_tx.send(());
+        });
+        Self {
+            engine,
+            started,
+            cancel_seen,
+            wakes,
+            gates,
+        }
+    }
+    /// move the engine into an application context
+    fn con(&mut self) -> AppContext {
+        con_with(std::mem::take(&mut self.engine))
+    }
+    fn started(&self) -> String {
+        self.started.recv_timeout(DEADLINE).expect("no job started")
+    }
+    fn nothing_started(&self) {
+        assert_eq!(self.started.try_recv(), Err(TryRecvError::Empty));
+    }
+    fn woken(&self) {
+        self.wakes.recv_timeout(DEADLINE).expect("no wake-up");
+    }
+    fn not_woken(&self) {
+        assert_eq!(self.wakes.try_recv(), Err(TryRecvError::Empty));
+    }
+}
+
+fn p(name: &str) -> PathBuf {
+    PathBuf::from("/media").join(name)
+}
+
+fn is_ready(state: TicketState) -> bool {
+    matches!(state, TicketState::Ready(_))
+}
+
+fn failure(state: TicketState) -> String {
+    match state {
+        TicketState::Failed(message) => message,
+        TicketState::Ready(_) => panic!("unexpected picture"),
+        TicketState::Pending => panic!("unexpected pending"),
+    }
+}
+
+// ---------------------------------------------------------------- engine
+
+#[test]
+fn a_completed_job_delivers_its_picture_and_wakes_once() {
+    let rig = Rig::new(Duration::ZERO);
+    let ticket = rig.engine.request(&p("a.mp4")).unwrap();
+    rig.woken();
+    assert!(is_ready(ticket.poll()));
+    rig.not_woken();
+}
+
+#[test]
+fn no_thread_exists_before_the_first_request() {
+    let rig = Rig::new(Duration::ZERO);
+    assert_eq!(rig.engine.workers_spawned(), 0);
+    assert!(rig.engine.join(Duration::ZERO));
+}
+
+#[test]
+fn a_disabled_engine_accepts_nothing() {
+    let engine = MediaEngine::disabled();
+    assert!(!engine.is_enabled());
+    assert!(engine.request(&p("a.mp4")).is_none());
+    engine.shutdown(); // harmless
+}
+
+#[test]
+fn an_older_result_never_reaches_a_newer_request() {
+    let rig = Rig::new(Duration::ZERO);
+    let old = rig.engine.request(&p("gate_a.mp4")).unwrap();
+    assert_eq!(rig.started(), "gate_a.mp4");
+    // the selection moves on while the old job is busy
+    let new = rig.engine.request(&p("b.mp4")).unwrap();
+    rig.nothing_started(); // one job at a time
+    rig.gates.release("gate_a.mp4"); // the old job ends, later than its successor was asked for
+    assert_eq!(rig.started(), "b.mp4");
+    rig.woken();
+    assert!(is_ready(new.poll()));
+    // the old job's result went nowhere, and it never woke the interface
+    rig.not_woken();
+    assert_eq!(failure(old.poll()), "the preview worker stopped");
+}
+
+#[test]
+fn a_request_made_during_the_delay_starts_nothing() {
+    let rig = Rig::new(NEVER);
+    let _a = rig.engine.request(&p("a.mp4")).unwrap();
+    let b = rig.engine.request(&p("b.mp4")).unwrap();
+    assert_eq!(rig.engine.queued(), 1);
+    rig.nothing_started();
+    rig.engine.set_delay(Duration::ZERO);
+    assert_eq!(rig.started(), "b.mp4");
+    rig.woken();
+    assert!(is_ready(b.poll()));
+    rig.nothing_started(); // a.mp4 was never generated
+}
+
+#[test]
+fn dropping_a_waiting_ticket_removes_its_job() {
+    let rig = Rig::new(NEVER);
+    let a = rig.engine.request(&p("a.mp4")).unwrap();
+    drop(a);
+    assert_eq!(rig.engine.queued(), 0);
+    let b = rig.engine.request(&p("b.mp4")).unwrap();
+    rig.engine.set_delay(Duration::ZERO);
+    assert_eq!(rig.started(), "b.mp4");
+    rig.woken();
+    assert!(is_ready(b.poll()));
+    rig.nothing_started();
+}
+
+#[test]
+fn dropping_a_running_ticket_cancels_the_job() {
+    let rig = Rig::new(Duration::ZERO);
+    let ticket = rig.engine.request(&p("hang_a.mp4")).unwrap();
+    assert_eq!(rig.started(), "hang_a.mp4");
+    drop(ticket);
+    assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
+    rig.not_woken(); // a cancelled job doesn't wake anyone
+}
+
+#[test]
+fn a_new_request_cancels_the_running_job() {
+    let rig = Rig::new(Duration::ZERO);
+    let _old = rig.engine.request(&p("hang_a.mp4")).unwrap();
+    assert_eq!(rig.started(), "hang_a.mp4");
+    let new = rig.engine.request(&p("b.mp4")).unwrap();
+    assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
+    assert_eq!(rig.started(), "b.mp4");
+    rig.woken();
+    assert!(is_ready(new.poll()));
+}
+
+#[test]
+fn rapid_requests_keep_one_thread_and_one_waiting_job() {
+    const COUNT: usize = 10_000;
+    let rig = Rig::new(NEVER);
+    // the tickets are kept: the engine must not depend on them being dropped
+    let mut tickets = Vec::with_capacity(COUNT);
+    for i in 0..COUNT {
+        tickets.push(rig.engine.request(&p(&format!("clip_{i}.mp4"))).unwrap());
+        assert!(rig.engine.queued() <= 1);
+    }
+    assert_eq!(rig.engine.requests_made(), COUNT);
+    assert_eq!(rig.engine.workers_spawned(), 1);
+    rig.nothing_started();
+    rig.engine.set_delay(Duration::ZERO);
+    assert_eq!(rig.started(), format!("clip_{}.mp4", COUNT - 1));
+    rig.woken();
+    rig.nothing_started(); // 9,999 requests were never generated
+    let last = tickets.pop().unwrap();
+    assert!(is_ready(last.poll()));
+    assert_eq!(failure(tickets[0].poll()), "the preview worker stopped");
+    assert_eq!(rig.engine.workers_spawned(), 1);
+}
+
+#[test]
+fn a_failing_generator_gives_a_message() {
+    let rig = Rig::new(Duration::ZERO);
+    let ticket = rig.engine.request(&p("fail_a.mp4")).unwrap();
+    rig.woken();
+    assert_eq!(failure(ticket.poll()), "nope");
+}
+
+#[test]
+fn a_panicking_generator_costs_one_preview_not_the_worker() {
+    let rig = Rig::new(Duration::ZERO);
+    let ticket = rig.engine.request(&p("boom_a.mp4")).unwrap();
+    rig.woken();
+    assert_eq!(failure(ticket.poll()), "the preview generator crashed");
+    let next = rig.engine.request(&p("b.mp4")).unwrap();
+    rig.woken();
+    assert!(is_ready(next.poll()));
+    assert_eq!(rig.engine.workers_spawned(), 1);
+}
+
+#[test]
+fn shutdown_cancels_the_job_and_stops_the_worker_without_waiting_for_it() {
+    let rig = Rig::new(Duration::ZERO);
+    let _ticket = rig.engine.request(&p("hang_a.mp4")).unwrap();
+    assert_eq!(rig.started(), "hang_a.mp4");
+    rig.engine.shutdown(); // returns at once, the job is still stopping
+    assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
+    assert!(rig.engine.join(DEADLINE), "the worker is still running");
+    assert!(rig.engine.request(&p("b.mp4")).is_none());
+}
+
+#[test]
+fn dropping_the_engine_cancels_the_job() {
+    let rig = Rig::new(Duration::ZERO);
+    let Rig {
+        engine,
+        started,
+        cancel_seen,
+        ..
+    } = rig;
+    let _ticket = engine.request(&p("hang_a.mp4")).unwrap();
+    started.recv_timeout(DEADLINE).unwrap();
+    drop(engine);
+    assert_eq!(cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
+}
+
+#[test]
+fn shutdown_disconnects_a_waiting_ticket() {
+    let rig = Rig::new(NEVER);
+    let ticket = rig.engine.request(&p("a.mp4")).unwrap();
+    rig.engine.shutdown();
+    assert_eq!(failure(ticket.poll()), "the preview worker stopped");
+    rig.nothing_started();
+}
+
+#[test]
+fn a_worker_which_dies_closes_the_engine_instead_of_leaving_requests_waiting() {
+    let rig = Rig::new(Duration::ZERO);
+    // a waker which panics ends the worker thread outside the generator
+    let (started_tx, _started) = mpsc::channel();
+    let (cancel_tx, _cancel_seen) = mpsc::channel();
+    let source = TestSource {
+        started: Mutex::new(started_tx),
+        cancel_seen: Mutex::new(cancel_tx),
+        gates: Arc::default(),
+    };
+    let engine = MediaEngine::new(Arc::new(source), Duration::ZERO);
+    engine.set_waker(|| panic!("the waker panics, as a test"));
+    let ticket = engine.request(&p("a.mp4")).unwrap();
+    assert!(engine.join(DEADLINE), "the worker should have ended");
+    assert!(engine.request(&p("b.mp4")).is_none(), "a dead worker must close the engine");
+    drop(ticket);
+    drop(rig);
+}
+
+#[test]
+fn the_media_extensions() {
+    for name in ["a.mp4", "a.MKV", "a.avi", "a.webm", "a.b.Mp4"] {
+        assert!(is_media_path(Path::new(name)), "{name}");
+    }
+    for name in ["a.txt", "a.png", "mp4", "a.mp4.txt", "a", ""] {
+        assert!(!is_media_path(Path::new(name)), "{name}");
+    }
+}
+
+// ---------------------------------------------------------------- waking the loop
+
+#[test]
+fn a_finished_job_wakes_the_event_loop_without_any_key_press() {
+    let (tx_seqs, rx_seqs) = channel::unbounded::<Sequence>();
+    let (_tx_events, rx_events) = channel::unbounded::<TimedEvent>(); // kept open, never used
+    let mut dam = Dam::from(rx_events);
+    let rig = Rig::new(Duration::ZERO);
+    let (started_tx, _started) = mpsc::channel();
+    let (cancel_tx, _cancel_seen) = mpsc::channel();
+    let engine = MediaEngine::new(
+        Arc::new(TestSource {
+            started: Mutex::new(started_tx),
+            cancel_seen: Mutex::new(cancel_tx),
+            gates: Arc::default(),
+        }),
+        Duration::ZERO,
+    );
+    engine.set_waker(sequence_waker(tx_seqs));
+    drop(rig);
+    // the loop, as App::run does, blocks in Dam::next
+    let (result_tx, result_rx) = mpsc::channel();
+    let waiting = thread::spawn(move || {
+        let woken = matches!(dam.next(&rx_seqs), Either::Second(Some(_)));
+        result_tx.send((woken, rx_seqs.len())).unwrap();
+    });
+    let ticket = engine.request(&p("a.mp4")).unwrap();
+    let (woken, _) = result_rx.recv_timeout(DEADLINE).expect("the loop was not woken");
+    assert!(woken);
+    waiting.join().unwrap();
+    assert!(is_ready(ticket.poll()));
+}
+
+#[test]
+fn the_wake_up_sequence_executes_nothing() {
+    let con = AppContext::default();
+    let (tx, rx) = channel::unbounded::<Sequence>();
+    let wake = sequence_waker(tx);
+    wake();
+    let sequence = rx.try_recv().unwrap();
+    assert!(sequence.parse(&con).unwrap().is_empty());
+}
+
+#[test]
+fn wake_ups_are_not_piled_up() {
+    let (tx, rx) = channel::unbounded::<Sequence>();
+    let wake = sequence_waker(tx);
+    for _ in 0..100 {
+        wake();
+    }
+    assert_eq!(rx.len(), 1);
+}
+
+#[test]
+fn waking_a_closed_application_is_harmless() {
+    let (tx, rx) = channel::unbounded::<Sequence>();
+    let wake = sequence_waker(tx);
+    drop(rx);
+    wake();
+}
+
+// ---------------------------------------------------------------- views
+
+#[test]
+fn a_view_goes_from_loading_to_ready() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = MediaView::new(&p("a.mp4"), &rig.engine).unwrap();
+    rig.woken();
+    assert!(view.poll());
+    assert!(view.is_ready());
+    assert!(!view.poll(), "nothing more to collect");
+}
+
+#[test]
+fn a_view_shows_a_failure() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = MediaView::new(&p("fail_a.mp4"), &rig.engine).unwrap();
+    rig.woken();
+    assert!(view.poll());
+    assert_eq!(view.failure(), Some("nope"));
+}
+
+#[test]
+fn a_view_never_blocks_while_loading() {
+    let rig = Rig::new(NEVER);
+    let mut view = MediaView::new(&p("a.mp4"), &rig.engine).unwrap();
+    assert!(!view.poll());
+    assert!(view.is_loading());
+}
+
+#[test]
+fn files_which_are_not_media_are_left_alone() {
+    let rig = Rig::new(Duration::ZERO);
+    assert!(MediaView::new(&p("a.txt"), &rig.engine).is_none());
+    assert_eq!(rig.engine.requests_made(), 0);
+    let disabled = MediaEngine::disabled();
+    assert!(MediaView::new(&p("a.mp4"), &disabled).is_none());
+}
+
+#[test]
+fn replacing_a_view_cancels_its_job_and_it_cannot_overwrite_the_new_one() {
+    let rig = Rig::new(Duration::ZERO);
+    let old = MediaView::new(&p("hang_a.mp4"), &rig.engine).unwrap();
+    assert_eq!(rig.started(), "hang_a.mp4");
+    // the selection moves: the old view is replaced
+    let mut view = MediaView::new(&p("b.mp4"), &rig.engine).unwrap();
+    drop(old);
+    assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
+    rig.woken();
+    assert!(view.poll());
+    assert!(view.is_ready());
+}
+
+// ---------------------------------------------------------------- previews and states
+
+fn con_with(engine: MediaEngine) -> AppContext {
+    let mut con = AppContext::default();
+    con.media = engine;
+    con
+}
+
+struct Files {
+    _dir: tempfile::TempDir,
+    mp4: PathBuf,
+    other_mp4: PathBuf,
+    hang_mp4: PathBuf,
+    text: PathBuf,
+    folder: PathBuf,
+}
+
+fn files() -> Files {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mp4 = root.join("a.mp4");
+    let other_mp4 = root.join("b.mp4");
+    let hang_mp4 = root.join("hang_c.mp4");
+    let text = root.join("notes.txt");
+    let folder = root.join("folder");
+    for path in [&mp4, &other_mp4, &hang_mp4] {
+        fs::write(path, b"not really a video").unwrap();
+    }
+    fs::write(&text, "some text\n").unwrap();
+    fs::create_dir(&folder).unwrap();
+    Files {
+        _dir: dir,
+        mp4,
+        other_mp4,
+        hang_mp4,
+        text,
+        folder,
+    }
+}
+
+fn new_state(
+    path: &Path,
+    con: &AppContext,
+) -> PreviewState {
+    PreviewState::new(
+        path.to_path_buf(),
+        None,
+        InputPattern::none(),
+        None,
+        con.initial_tree_options.clone(),
+        con,
+    )
+}
+
+#[test]
+fn only_videos_are_previewed_as_media_and_only_in_automatic_mode() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let con = rig.con();
+    let f = files();
+    let new = |path: &Path, mode| Preview::new(path, None, &InputPattern::none(), mode, &con);
+    assert!(new(&f.mp4, None).is_media());
+    assert!(!new(&f.text, None).is_media());
+    assert!(!new(&f.folder, None).is_media());
+    // an explicit mode, which is also what a user transformer imposes, wins
+    assert!(!new(&f.mp4, Some(PreviewMode::Hex)).is_media());
+    assert!(!new(&f.mp4, Some(PreviewMode::Text)).is_media());
+    assert!(!new(&f.mp4, Some(PreviewMode::Image)).is_media());
+}
+
+#[test]
+fn with_a_disabled_engine_videos_are_previewed_as_before() {
+    let con = con_with(MediaEngine::disabled());
+    let f = files();
+    let preview = Preview::new(&f.mp4, None, &InputPattern::none(), None, &con);
+    assert!(!preview.is_media());
+}
+
+#[test]
+fn a_media_preview_counts_as_an_image_preview_so_graphics_are_detected_in_time() {
+    let mut rig = Rig::new(NEVER);
+    let con = rig.con();
+    let f = files();
+    let state = new_state(&f.mp4, &con);
+    assert!(state.is_previewing_image());
+}
+
+#[test]
+fn moving_between_videos_keeps_only_the_newest_request() {
+    let mut rig = Rig::new(NEVER);
+    let con = rig.con();
+    let f = files();
+    let mut state = new_state(&f.mp4, &con); // A
+    state.set_selected(f.other_mp4.clone(), None, &con); // B
+    state.set_selected(f.mp4.clone(), None, &con); // A again
+    assert!(state.is_previewing_media());
+    assert_eq!(con.media.requests_made(), 3);
+    assert_eq!(con.media.queued(), 1);
+    assert_eq!(con.media.workers_spawned(), 1);
+    con.media.set_delay(Duration::ZERO);
+    assert_eq!(rig.started(), "a.mp4");
+    rig.woken();
+    rig.nothing_started();
+}
+
+#[test]
+fn a_refresh_on_the_same_video_does_not_restart_the_job() {
+    let mut rig = Rig::new(NEVER);
+    let con = rig.con();
+    let f = files();
+    let mut state = new_state(&f.mp4, &con);
+    for _ in 0..50 {
+        state.set_selected(f.mp4.clone(), None, &con); // what :refresh does
+    }
+    assert_eq!(con.media.requests_made(), 1);
+}
+
+#[test]
+fn switching_to_a_text_file_or_a_folder_drops_the_media_and_cancels_its_job() {
+    for pick in [|f: &Files| f.text.clone(), |f: &Files| f.folder.clone()] {
+        let mut rig = Rig::new(Duration::ZERO);
+        let con = rig.con();
+        let f = files();
+        let mut state = new_state(&f.hang_mp4, &con);
+        assert_eq!(rig.started(), "hang_c.mp4");
+        state.set_selected(pick(&f), None, &con);
+        assert!(!state.is_previewing_media());
+        assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_c.mp4");
+        rig.not_woken();
+    }
+}
+
+#[test]
+fn closing_the_preview_while_loading_cancels_the_job() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let con = rig.con();
+    let f = files();
+    let state = new_state(&f.hang_mp4, &con);
+    assert_eq!(rig.started(), "hang_c.mp4");
+    drop(state); // closing the preview panel
+    assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_c.mp4");
+    rig.not_woken();
+}
+
+#[test]
+fn a_media_preview_does_not_ask_for_a_pending_task() {
+    // completion is event driven: the main loop must not spin on a pending task
+    let mut rig = Rig::new(NEVER);
+    let con = rig.con();
+    let f = files();
+    let state = new_state(&f.mp4, &con);
+    assert!(state.get_pending_task().is_none());
+}

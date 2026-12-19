@@ -20,6 +20,7 @@ pub mod image;
 pub mod keys;
 pub mod kitty;
 pub mod launchable;
+pub mod media;
 pub mod path;
 pub mod pattern;
 pub mod permissions;
