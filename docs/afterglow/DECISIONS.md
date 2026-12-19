@@ -26,13 +26,21 @@ One line per decision, newest first. To change one, add a new line that replaces
 | 2026-12-18 | Broot owns the terminal; there is never a second interface | Owner |
 | 2026-12-18 | Previews never block navigation | Owner |
 
+## Owner approvals
+
+Approved December 18, 2026. These resolutions replace the six outstanding questions. Approval of a policy does not mean its GitHub setting is active.
+
+| Topic | Resolution |
+|---|---|
+| Playback | M4 launches mpv in a detached window. Continue browsing and update the played file without resetting later navigation. Foreground playback is deferred. |
+| FVM | Keep FVM private and independent. Implement behavior from the specification. No source reuse or license change is approved. |
+| Issues | Enable Issues with templates for bugs, features, performance, terminals and engineering. Remove inherited sponsorship configuration and retain upstream attribution. |
+| Actions | Enable reviewed, read-only Linux and Windows builds and tests, Sixel, Clippy, media regression tests and the minimum Rust check. Lock Cargo dependencies. |
+| Event handling | Retain the isolated `Dam::has_event` fix and regression test for independent review. This does not approve merging PR #4. |
+| Specification | Accept PR #2 as incorporated through PR #1. No separate merge is needed. |
+
+Linux with Kitty is the reference. Maintain Windows build compatibility. Stabilize the core through M5 before visual redesign. Codex leads architecture and sequencing, Claude leads implementation and both test. Require independent review, keep auto-merge disabled and reserve merge and release approval for the owner. See [repository management](REPOSITORY-MANAGEMENT.md).
+
 ## Waiting for the owner
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | **Playback model for M4.** FVM starts mpv in its own detached window and keeps running, so nothing "returns". [SPEC](../../SPEC.md#playback-and-images) MP-01 asks to restore the browser when playback ends. Which one? | Start with FVM's detached window, which keeps the interface alive and works on every platform. Add a foreground mode later if wanted |
-| 2 | FVM has no license file. May its code be brought here under MIT, for M1.2 onward? | Yes for the parts that are needed, with a license notice added to FVM first. Until then Afterglow reimplements behavior from the description |
-| 3 | Turn GitHub Issues on in the fork (currently off) and decide the inherited `FUNDING.yml`, which points at Broot's maintainer? | Issues on, once the fork has its own issue templates. Remove or replace the funding file so the fork does not appear to solicit for upstream |
-| 4 | Enable GitHub Actions? | Yes. The only workflow is safe ([UPSTREAM](UPSTREAM.md#inherited-github-workflows)). Add `--locked` first |
-| 5 | Keep the `Dam::has_event` fix in the M1.1 pull request? | Yes, as the separate commit. It is one line and tested, and the M3 timeline will need it. Drop the commit if you prefer zero upstream behavior changes |
-| 6 | PR #2 (the specification) was folded into the foundation branch so the documents agree. Is that fine? | If not, revert the merge commit and land them in the order you prefer |
+None from the original six questions. Future milestone and merge approvals remain separate.

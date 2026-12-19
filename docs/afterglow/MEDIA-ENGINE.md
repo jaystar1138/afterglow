@@ -36,7 +36,7 @@ Broot supports and tests Windows, so anything written for Afterglow must be port
 - Both projects use `crossterm` 0.29. FVM's interface and Unix crates must not come along.
 - Broot promises Rust 1.85. FVM uses file locking that needs 1.89, so ported code must avoid it or the minimum version must be raised on purpose.
 - Broot is MIT. The PR that introduced this page counted 488 packages with all features and four without an MIT, Apache or BSD option (three BSL-1.0, one MPL-2.0), all already in upstream's tree. This count has not been repeated.
-- **FVM has no license file.** Its owner must license any code that is brought into this MIT repository ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
+- **FVM has no license file.** Its owner must license any code that is brought into this MIT repository ([DECISIONS](DECISIONS.md#owner-approvals)).
 - ffmpeg, ffprobe and mpv are separate programs that users install. They are not bundled.
 
 ## The module

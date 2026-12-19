@@ -8,7 +8,7 @@ Check [repository management](REPOSITORY-MANAGEMENT.md) for branch ownership and
 
 Read the [product specification](../../SPEC.md) (the master document) and track verification in the [media checklist](FVM-PARITY.md).
 
-1. Read [DECISIONS](DECISIONS.md). The strategy is decided. The open questions are listed at the end; none blocks M1.1 or M1.2 design, but FVM's license (question 2) must be settled before any FVM code is copied.
+1. Read [DECISIONS](DECISIONS.md#owner-approvals). Implement media behavior independently without copying private source.
 2. Read [ARCHITECTURE](ARCHITECTURE.md), then [UPSTREAM](UPSTREAM.md#safety) and set up the two safety commands in your clone.
 3. Run the baseline checks before changing anything ([UPSTREAM](UPSTREAM.md#baseline-build-and-tests) lists what passes today and what already fails).
 
@@ -21,7 +21,7 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 ## Next task after M1.1 (proposed, not approved)
 
 **M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: fast keyframe seek, then exact seek, short-clip fallback, check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
-Needs a portable process runner (no process groups). Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
+Needs a portable process runner (no process groups). Keep the implementation independent of FVM.
 
 ## Not verified yet
 

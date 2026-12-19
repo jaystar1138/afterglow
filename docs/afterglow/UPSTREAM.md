@@ -32,14 +32,7 @@ Upstream's own [CI run for this commit](https://github.com/Canop/broot/actions/r
 
 ## Inherited GitHub workflows
 
-Reviewed 2026-12-19. The fork carries one workflow, `.github/workflows/tests.yml`, which runs on pushes and pull requests to `main`:
-
-- build and test with `--features sixel` on Ubuntu and on Windows;
-- a `cargo +1.85 check --all-targets` job for the minimum Rust version.
-
-It uses no secrets, publishes nothing and needs no change to be safe to enable. Two limits: it does not use `--locked`, and the minimum-version job does not build the `sixel` feature, which needs Rust 1.90.
-Also inherited: `.github/FUNDING.yml`, which points at Broot's maintainer, and Broot's two issue templates.
-Issues are currently switched off on the fork. These are the owner's to decide ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
+The inherited tests run on pushes and pull requests to main. The [owner approved](DECISIONS.md#owner-approvals) enabling the reviewed workflow and Issues. Verify live settings separately. Preserve fork-specific test settings and issue templates during upstream syncs. Keep inherited sponsorship settings out of this fork.
 
 ## Upstream's rules on AI
 

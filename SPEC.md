@@ -6,7 +6,7 @@ Draft 0.1 · Rust · Linux first · preserve Windows compatibility · proposed c
 
 ## The experience to prove
 
-Browse a folder in Broot, select a video, inspect frames and seek to an interesting moment. Open it in mpv. On return, find the same folder, selection and scroll position, with updated playback progress. Keep browsing immediately.
+Browse a folder in Broot, select a video, inspect frames and seek to an interesting moment. Open it in mpv. Continue browsing while mpv plays. Update progress for the played file without moving the selection.
 
 This document defines intended behavior. The roadmap sets delivery order, the checklist tracks evidence, and the decision log records unresolved choices. A requirement here does not authorize implementation, publication of private code or a release. Prove the complete workflow before redesigning the terminal interface.
 
@@ -47,7 +47,7 @@ Start with MP4, MKV, AVI and WebM. Extend coverage to MOV, M4V, WMV, MPEG, TS an
 
 | ID | Required behavior unless marked optional |
 |---|---|
-| MP-01–04 | Open the selected video in mpv. Restore the browser, directory, selection and scroll position when playback ends or launch fails. |
+| MP-01–04 | Open the selected video in mpv. Launch a detached window. Preserve directory, selection and scroll position on failure or exit, including any navigation during playback. |
 | MP-05–07 | Resume, update progress and watched state, and offer a short preview that preserves long-form progress. |
 | MP-08–10 | Play ordered selections and playlists. An explicit timeline position overrides resume. |
 | MP-11–12 | Support configurable arguments and optionally other players. Pass paths as individual arguments, including names with spaces. |
