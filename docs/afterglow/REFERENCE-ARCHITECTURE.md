@@ -103,7 +103,7 @@ Classes:
 | Files | fzf `src/terminal.go` (`killPreview`, `cancelPreview`, a kill channel per preview process); nnn `src/nnn.c` (`spawn` with flags such as `F_NOWAIT`, which forks twice and calls `setsid`) |
 | Problem | Cancelling a Rust thread does not stop an ffmpeg it started. A cancelled job could leave a decoder running |
 | Afterglow today | Nothing yet, since M1.1 has no child process. `CancelToken` is the hook M1.2 will use |
-| Improvement | In M1.2, start ffmpeg in its own process group on Unix, wait for it in a loop that also checks the cancel token and a timeout, and kill the group on cancel. The three references agree on this. Windows gets plain child kill, as media on Windows is deferred |
+| Improvement | In M1.2, start ffmpeg in its own process group on Unix, wait for it in a loop that also checks the cancel token and a timeout, and kill the group on cancel. The three references agree on this. Windows is deferred |
 | Benefit | No orphan decoders after fast scrolling. Meets the "every external process has an owner, a timeout and a way to be cancelled" rule in [AGENTS.md](../../AGENTS.md) |
 | Cost | About 80 lines of Unix-only code. Needs `std::os::unix::process::CommandExt::process_group` (stable, so no new dependency) |
 | License | Behavior only. No code copied from any of them |
