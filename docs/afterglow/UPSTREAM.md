@@ -61,9 +61,11 @@ The fewer upstream lines we change, the easier every sync is. Changed by M1.1 (a
 | `tests/dam_held_event.rs` | New. Regression test for the `has_event` fix | 0 |
 | `src/task_sync.rs` | `has_event` also checks the held event (separate commit, not needed by the M1.1 design) | 1 |
 | `src/app/app.rs` | Give the media engine the sequence sender | n/a |
-| `src/preview/preview_state.rs` | Keep a media preview on `:refresh` | n/a |
+| `src/preview/preview_state.rs` | Keep a media preview on `:refresh` and ask it to check itself | n/a |
 | `src/cli/mod.rs` | The panic hook leaves the terminal alone for a panic on the media worker thread, which is caught | n/a |
-| `src/app/app_context.rs` | Hold the media engine | 14 |
+| `src/app/app_context.rs` | Hold the media engine, built from the `media_previews` setting | 14 |
+| `src/conf/conf.rs` | One setting, `media_previews` | n/a |
+| `resources/default-conf/conf.hjson` | A commented example of `media_previews` | n/a |
 | `src/preview/preview.rs` | Add the `Media` kind of preview | 6 |
 | `src/image/image_view.rs` | Build a view from an already decoded picture | 3 |
 | `src/conf/conf.rs` | Media settings (later, not M1.1) | 7 |

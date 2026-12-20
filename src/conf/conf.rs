@@ -127,6 +127,10 @@ pub struct Conf {
     #[serde(alias = "lines-around-diff-hunks")]
     pub lines_around_diff_hunks: Option<usize>,
 
+    /// Afterglow: show a picture of videos in the preview panel (default true)
+    #[serde(alias = "media-previews")]
+    pub media_previews: Option<bool>,
+
     pub max_panels_count: Option<usize>,
 
     #[serde(alias = "max_staged_count")]
@@ -279,6 +283,7 @@ impl Conf {
         overwrite!(self, lines_after_match_in_preview, conf);
         overwrite!(self, lines_before_match_in_preview, conf);
         overwrite!(self, lines_around_diff_hunks, conf);
+        overwrite!(self, media_previews, conf);
         overwrite!(self, layout_instructions, conf);
         for verb_conf in &mut conf.verbs {
             verb_conf.file = Some(path.clone());
