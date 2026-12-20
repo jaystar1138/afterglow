@@ -54,6 +54,11 @@ pub const SELECTION_DELAY: Duration = Duration::from_millis(150);
 
 type Outcome = Result<DynamicImage, String>;
 
+/// The name of the worker thread. Broot's panic hook reads it: a panic on this
+/// thread is caught and costs one preview, so it must not tear down the
+/// terminal the interface is still using.
+pub const WORKER_THREAD_NAME: &str = "media-worker";
+
 struct Job {
     id: u64,
     path: PathBuf,
@@ -322,7 +327,7 @@ fn spawn_worker(shared: &Arc<Shared>) -> std::io::Result<()> {
     let (done_tx, done_rx) = mpsc::channel::<()>();
     let for_thread = Arc::clone(shared);
     thread::Builder::new()
-        .name("media-worker".to_string())
+        .name(WORKER_THREAD_NAME.to_string())
         .spawn(move || {
             let _done = done_tx;
             let _exit = ExitGuard(Arc::clone(&for_thread));
@@ -339,9 +344,21 @@ struct ExitGuard(Arc<Shared>);
 
 impl Drop for ExitGuard {
     fn drop(&mut self) {
-        let mut slot = self.0.lock();
-        slot.closed = true;
-        slot.pending = None; // disconnects the waiting ticket
+        let unexpected = {
+            let mut slot = self.0.lock();
+            let unexpected = !slot.closed; // not a shutdown
+            slot.closed = true;
+            slot.pending = None; // disconnects the waiting ticket
+            unexpected
+        };
+        if unexpected {
+            // the view shows the failure when it is polled, so the loop must
+            // wake and redraw even if no key is pressed. The waker may be what
+            // panicked: it can't be allowed to panic again while unwinding.
+            if let Some(waker) = self.0.waker.get() {
+                let _ = panic::catch_unwind(AssertUnwindSafe(waker));
+            }
+        }
     }
 }
 
