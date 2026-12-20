@@ -3,6 +3,10 @@
 
 mod cancel;
 #[cfg(unix)]
+mod metadata;
+#[cfg(unix)]
+pub use metadata::{VideoMetadata, read_metadata};
+#[cfg(unix)]
 mod frame;
 #[cfg(unix)]
 pub use frame::FfmpegSource;

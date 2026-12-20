@@ -12,10 +12,10 @@ Estimated twice in December 2026 (lines of Rust without blanks, comments or test
 | Needs adapting | Preview scheduling, filmstrip, image decoding, process control, mpv launching, resume, watched marks | about 15 to 17% |
 | Not needed | Its interface, browsing, trash, command line, settings | about 72% |
 
-So **about a quarter of FVM** is useful, and that quarter is most of the hard media logic. Nothing has been ported. M1.1 uses none of it: the worker is written new against Broot's needs.
+So **about a quarter of FVM** is useful, and that quarter is most of the hard media logic. The selected-file metadata reader is the first port. M1.1 uses none of it: the worker is written new against Broot's needs.
 
 "Nearly as is" still means replacing three links to the rest of FVM: its process runner, its global settings and its rclone check.
-Until FVM's license is settled, **no FVM code is copied**. Behavior is reimplemented from the description in [FVM-PARITY](FVM-PARITY.md).
+The metadata reader adapts the first video stream and container fields from FVM. Afterglow supplies process ownership, cancellation, time limits and input path handling. No directory scans, cache writes or extra processes on thumbnail requests are introduced.
 
 ## Platform limits (verified)
 
@@ -36,7 +36,7 @@ Windows is deferred until the Linux media workflow is complete. Broot's own Wind
 - Both projects use `crossterm` 0.29. FVM's interface and Unix crates must not come along.
 - Broot promises Rust 1.85. FVM uses file locking that needs 1.89, so ported code must avoid it or the minimum version must be raised on purpose.
 - Broot is MIT. The PR that introduced this page counted 488 packages with all features and four without an MIT, Apache or BSD option (three BSL-1.0, one MPL-2.0), all already in upstream's tree. This count has not been repeated.
-- **FVM has no license file.** Its owner must license any code that is brought into this MIT repository ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
+- FVM is MIT licensed. Retain the [FVM copyright and permission notice](../../crates/afterglow-media/LICENSE-FVM) with the adapted metadata reader.
 - ffmpeg, ffprobe and mpv are separate programs that users install. They are not bundled.
 
 ## Workspace layout

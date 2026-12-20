@@ -10,7 +10,7 @@ Order of work: **prove the media core, then stabilize it, then make it beautiful
 | M1.1 | Asynchronous preview infrastructure | Implemented, draft PR awaiting review |
 | M1.2 | Real video thumbnails | Implemented in draft PRs #8 to #11 and, as a hybrid workspace, locally. Under review |
 | M1.3 | Initial stability validation | Linux checks with generated clips run, see [PERFORMANCE](PERFORMANCE.md#m12-and-m13-checks-on-linux). Real terminals and rclone not done |
-| M2 | Media processing and caching | Not started |
+| M2 | Media processing and caching | Selected-file metadata API implemented. Cache pending |
 | M3 | Functional media panel | Not started |
 | M4 | Playback integration | Not started |
 | M5 | Core stabilization | Not started |
