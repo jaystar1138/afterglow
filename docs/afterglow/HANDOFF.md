@@ -12,7 +12,7 @@ Check [repository management](REPOSITORY-MANAGEMENT.md) for branch ownership and
 
 Read the [product specification](../../SPEC.md) (the master document) and track verification in the [media checklist](FVM-PARITY.md).
 
-1. Read [DECISIONS](DECISIONS.md). The strategy is decided. The open questions are listed at the end; none blocks M1.1 or M1.2 design, but FVM's license (question 2) must be settled before any FVM code is copied.
+1. Read [DECISIONS](DECISIONS.md). The strategy is decided. Selective reuse of the MIT-licensed metadata reader is approved.
 2. Read [ARCHITECTURE](ARCHITECTURE.md), then [UPSTREAM](UPSTREAM.md#safety) and set up the two safety commands in your clone.
 3. Run the baseline checks before changing anything ([UPSTREAM](UPSTREAM.md#baseline-build-and-tests) lists what passes today and what already fails).
 
@@ -27,7 +27,7 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 
 ## Next
 
-**Finish M1.3 by hand, then M2.** The original build and the hybrid have been compared and match, see [PERFORMANCE](PERFORMANCE.md#hybrid-workspace-compared-with-the-original-layout), so retiring the original is the owner's decision. Two points for any test driver: run Broot with a private home and XDG tree and `BR_INSTALL=no`, because a run with the real home rewrites the user's shell-function files, and switch Kitty graphics off in those settings for a text harness (`kitty_graphics_display: none`), because a terminal which reports no pixel size makes Broot wait up to 200 ms at the first picture and lose the keys typed meanwhile. The headless four-format test is `#[ignore]`d: run it with `cargo test --locked -p afterglow-media --test headless -- --ignored`. M1.3 still needs a person at a real terminal: Kitty, WezTerm and Konsole windows, a local disk and an rclone mount, and a mount which stops answering. Nothing in M2 (the persistent cache) or later is started. The owner approves each milestone before it starts. Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
+**Finish M1.3 by hand, then M2.** The original build and the hybrid have been compared and match, see [PERFORMANCE](PERFORMANCE.md#hybrid-workspace-compared-with-the-original-layout), so retiring the original is the owner's decision. Two points for any test driver: run Broot with a private home and XDG tree and `BR_INSTALL=no`, because a run with the real home rewrites the user's shell-function files, and switch Kitty graphics off in those settings for a text harness (`kitty_graphics_display: none`), because a terminal which reports no pixel size makes Broot wait up to 200 ms at the first picture and lose the keys typed meanwhile. The headless four-format test is `#[ignore]`d: run it with `cargo test --locked -p afterglow-media --test headless -- --ignored`. M1.3 still needs a person at a real terminal: Kitty, WezTerm and Konsole windows, a local disk and an rclone mount, and a mount which stops answering. The [selected-file metadata reader](../../crates/afterglow-media/README.md) is available for background use. Scheduling, panel integration and persistent caching remain separate work.
 
 ## Not verified yet
 

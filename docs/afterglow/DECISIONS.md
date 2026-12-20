@@ -6,6 +6,7 @@ One line per decision, newest first. To change one, add a new line that replaces
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-20 | FVM is MIT licensed. The owner approved selective reuse for the FFprobe metadata reader. Preserve the [license notice](../../crates/afterglow-media/LICENSE-FVM) and keep FVM independent | Owner. Resolves question 2 |
 | 2026-12-20 | Prefer the hybrid Rust workspace. Broot owns the UI and file operations. The unpublished `afterglow-media` crate owns thumbnail processing. This updates the 2026-12-19 module layout. | Owner. Independent testing and extension with one lockfile. Keep the original build for comparison until hands-on and performance checks are complete. A separate repository and FVM adoption remain undecided. |
 | 2026-12-20 | A frame from a damaged video is shown when it decodes as a whole picture, even if ffmpeg ends with an error. A partly written picture is refused | Owner. Implemented in M1.2 |
 | 2026-12-20 | The default thumbnail time is 10 s, with one retry from zero for clips without a frame there. A normal seek, not keyframe-only | Owner for 10 s and the retry. The seek follows the [comparison](PERFORMANCE.md#m12-seek-comparison-linux) |
@@ -42,7 +43,6 @@ One line per decision, newest first. To change one, add a new line that replaces
 | # | Question | Recommendation |
 |---|---|---|
 | 1 | **Playback model for M4.** FVM starts mpv in its own detached window and keeps running, so nothing "returns". [SPEC](../../SPEC.md#playback-and-images) MP-01 asks to restore the browser when playback ends. Which one? | Start with FVM's detached window, which keeps the interface alive and is the simplest on Linux. Add a foreground mode later if wanted |
-| 2 | FVM has no license file. May its code be brought here under MIT, for M1.2 onward? | Yes for the parts that are needed, with a license notice added to FVM first. Until then Afterglow reimplements behavior from the description |
 | 3 | Turn GitHub Issues on in the fork (currently off) and decide the inherited `FUNDING.yml`, which points at Broot's maintainer? | Issues on, once the fork has its own issue templates. Remove or replace the funding file so the fork does not appear to solicit for upstream |
 | 4 | Enable GitHub Actions? | Yes. The only workflow is safe ([UPSTREAM](UPSTREAM.md#inherited-github-workflows)). Add `--locked` first |
 | 5 | Keep the `Dam::has_event` fix in the M1.1 pull request? | Yes, as the separate commit. It is one line and tested, and the M3 timeline will need it. Drop the commit if you prefer zero upstream behavior changes |

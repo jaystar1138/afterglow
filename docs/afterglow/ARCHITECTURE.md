@@ -72,11 +72,11 @@ Three details matter for media:
 | Changes to Broot | None | Same as 3 | A few small ones |
 | Changes to FVM | Needs a headless mode | **Large refactor** | None |
 | Works on Windows | With plain ffmpeg | Not today | Deferred. Linux first, so no portable process runner is needed |
-| Blocked by | Frozen interface | FVM is private, unlicensed and still changing its cache | Nothing technical |
+| Blocked by | Frozen interface | FVM is private and still changing its cache | Nothing technical |
 
 **Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run). It cannot meet the rule that previews never block navigation.
 
-**Strategy 2** is tidy but early. It does not remove any Broot work, it would change FVM (which is off limits), and a public program cannot depend on a private, unlicensed crate.
+**Strategy 2** is tidy but early. It does not remove any Broot work, it would change FVM (which is off limits), and a public program cannot depend on a private crate.
 
 **Strategy 3** is decided. It still runs ffmpeg as a separate process, so a bad video cannot crash Afterglow.
 
