@@ -30,16 +30,16 @@ Cargo prints one warning on Windows, also on unmodified upstream: the `umask` de
 Not run: macOS, the minimum Rust version (1.85), and any real terminal.
 Upstream's own [CI run for this commit](https://github.com/Canop/broot/actions/runs/50356032270) passed on Linux, on Windows, and for the 1.85 check.
 
-## Inherited GitHub workflows
+## GitHub workflows and templates
 
-Reviewed 2026-12-19. The fork carries one workflow, `.github/workflows/tests.yml`, which runs on pushes and pull requests to `main`:
+The fork carries one workflow, `.github/workflows/tests.yml`. It runs on pushes and pull requests to `main`, on Ubuntu only while Linux is the only supported platform:
 
-- build and test with `--features sixel` on Ubuntu and on Windows;
-- a `cargo +1.85 check --all-targets` job for the minimum Rust version.
+- build and test every workspace crate with `--locked`, then again with `--features sixel`. ffmpeg is installed and `AFTERGLOW_REQUIRE_FFMPEG=1` makes a missing ffmpeg fail the media tests instead of skipping them;
+- `cargo clippy --locked --workspace --all-targets`, and `cargo +1.85 check --locked --workspace --all-targets` for the minimum Rust version.
 
-It uses no secrets, publishes nothing and needs no change to be safe to enable. Two limits: it does not use `--locked`, and the minimum-version job does not build the `sixel` feature, which needs Rust 1.90.
-Also inherited: `.github/FUNDING.yml`, which points at Broot's maintainer, and Broot's two issue templates.
-Issues are currently switched off on the fork. These are the owner's to decide ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
+It uses no secrets, publishes nothing and has read-only repository permissions. Windows is not built until Linux media work is complete ([DECISIONS](DECISIONS.md)). The minimum-version job does not build the `sixel` feature, which needs Rust 1.90.
+
+Broot's `.github/FUNDING.yml` is removed because it points at Broot's maintainer. Broot's two issue templates are replaced by five Afterglow templates (bug, feature, engineering, terminal, performance). Whether Issues are switched on is a repository setting; check it live.
 
 ## Upstream's rules on AI
 
