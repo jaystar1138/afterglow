@@ -115,14 +115,43 @@ The 0.4 second clip has no frame at 10 s in any mode, which is why the source re
 At 99.9 s all three were within 0.3 s, because a keyframe happened to be close.
 
 **What it says**
-- On ordinary files keyframe-only is about 60 ms faster and uses about a third of the CPU. It also gives the next keyframe, so the frame was up to a whole keyframe interval from the asked time.
+- On H.264 and HEVC files with ordinary keyframes, keyframe-only is about 60 ms faster (183 to 121 ms, 200 to 148 ms) and uses 20 to 30 percent of the CPU time (173 against 590 ms, 176 against 866 ms). On VP9 it saved little: 258 against 279 ms and 679 against 749 ms of CPU. It also gives the next keyframe, so the frame was up to a whole keyframe interval from the asked time.
 - On sparse keyframes and on 4K it gave no picture at all in every run, so a retry costs the failed attempt plus the normal one: about 620 ms for the 4K file (178 plus 440), against 440 ms for normal alone.
 - `-noaccurate_seek` made no useful difference to latency here. It matches the keyframes-only results, and in the VP9 case it used more CPU.
 - Normal seek always produced a picture where one existed. Its worst case, 4K, is 440 ms, which with the 150 ms selection delay is about 590 ms and misses the 500 ms target on that input.
 
+**Rerun.** The sparse-keyframe H.264 file, the ordinary-keyframe H.264 file and the 4K file again with the normal seek only: 15 runs each after a warm-up, medians with the range. Sparse: 394 ms (377 to 424), 15/15 valid. Ordinary keyframes: 179 ms (162 to 213), 15/15. 4K: 455 ms (428 to 517), 15/15. A figure of 528 ms for the sparse file was reported in review. It is not in this page and I could not find where it came from or reproduce it: no run here was above 424 ms. A cold file cache or a busy machine would raise it, and neither was tested.
+
 **Decision.** The default is a normal seek, then one retry from the start. Keyframe-only is not used. The timeline in M3 needs the time to be right, and a thumbnail that sometimes comes from a different part of the video is a worse failure than 60 ms. If CPU use at idle browsing turns out to matter, keyframe-only is the lever, with the normal seek as the retry.
 
 **Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. The 4K input is the only one that misses the 500 ms target.
+
+## M1.2 and M1.3 checks on Linux
+
+Measured 2026-12-20 in the `afterglow-dev` container, release build, ffmpeg 7.1.6, no terminal attached. A local script drives the program through a pseudo-terminal that answers the terminal's queries, and reads the picture from the colours of the half-block cells. It is not in the repository. The clips are generated: 100 solid-colour videos of 2 s at 320 by 180, 25 each of MP4, MKV, AVI and WebM, one distinct colour each, so the picture says which file it came from. No personal media was used. The ffmpeg runs are counted through a logging wrapper placed first on the path.
+
+| Check | Result |
+|---|---|
+| Each of the four formats | The matching picture appeared 0.36 to 0.45 s after the key press |
+| A 0.2 s clip, a one-frame clip, a 5 s clip | All show their picture, 0.43 to 0.56 s after the key. Six ffmpeg runs for three files: the first attempt at 10 s finds no frame, the second starts from zero |
+| A clip red for 10 s, then blue | The picture is blue: the default seek is 10 s |
+| 100 down keys written at once | The last picture drawn is the selected file, v099, shown 1.10 s after the last key. 3 ffmpeg runs, 1 picture drawn |
+| 100 keys, 30 ms apart (3 s) | The last picture is the selected file, 0.86 s after the last key. 4 runs, 2 pictures drawn |
+| 100 keys, 120 ms apart (12 s) | The last picture is the selected file, 0.82 s after the last key. 4 runs, 2 pictures drawn |
+| Quit (Ctrl-Q) at 8 moments during the work | Exit in 0.02 to 0.09 s. No ffmpeg left at exit, 0.3 s or 2.3 s later |
+| `:print_path` exit at 10 moments during the work | Exit in 0.02 to 0.07 s. No ffmpeg left at exit, 0.5 s or 2.5 s later |
+| An ffmpeg which hangs and has a child of its own | Quitting kills both at once. Moving to another file kills both of the first one |
+| Empty, junk and truncated files | A message after 0.63 to 0.66 s, no picture. 2 ffmpeg runs for each |
+| A file with 4 KB of random bytes in the middle | A picture after 0.83 s |
+| ffmpeg not on the path | The panel says it is not installed. Keys still work. Quit works |
+| Text file, PNG, JSON, folder, with media on and with `media_previews: false` | The same: text and PNG shown, no loading or error line, no ffmpeg run |
+| `media_previews: false` on a video | No loading line, no ffmpeg run |
+
+**In the 30 ms and 120 ms runs the selection ended on v098, not v099.** The same 100 keys reached v099 when written at once. The picture always matched the selected file, so this is not a stale picture. Why the paced runs end one file short was not investigated. It may be how the keys reach the program through the pseudo-terminal.
+
+**One unexplained observation.** In the first run of the 100-key burst, one ffmpeg process was still listed 0.5 s after the program exited. Eighteen later runs at different moments, 8 with Ctrl-Q and 10 with `:print_path`, found none. It is not reproduced and not explained.
+
+**Not checked.** Real terminal windows (Kitty, WezTerm, Konsole, Ghostty) were not used, so nothing here shows that a picture is drawn correctly in them. No rclone mount, no unresponsive or disconnected mount, no real footage, no CPU measurement, no run longer than a few minutes, no cold file cache. Timings come from a pseudo-terminal and include the 150 ms selection delay.
 
 ## Budgets (proposed)
 
