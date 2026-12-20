@@ -39,7 +39,7 @@ Design and decisions: [ARCHITECTURE](ARCHITECTURE.md#m11-design), [DECISIONS](DE
 ### M1.2: Real video thumbnail generation
 
 - ffmpeg integration for MP4, MKV, AVI and WebM, with the short-clip fallback.
-- Process cancellation and timeouts, portable to Windows.
+- Process cancellation and timeouts, Linux only for now.
 - Corrupt, unsupported and missing-tool handling with a message in the panel.
 - Own every ffmpeg child: process group on Unix, a deadline, kill and reap on cancel, timeout and quit. Accept a picture only if it decodes. A successful exit can leave zero bytes, so retry once from the start of the file within the same deadline ([review](REFERENCE-ARCHITECTURE.md#review-of-codexs-validation-branches)).
 - Restart a media preview on a refresh when the file's size or modification time changed. M1.1 compares the path only ([limitation](ARCHITECTURE.md#m11-design)).
@@ -47,7 +47,7 @@ Design and decisions: [ARCHITECTURE](ARCHITECTURE.md#m11-design), [DECISIONS](DE
 ### M1.3: Initial stability validation
 
 - Rapid navigation through 100 videos, with no leftover processes.
-- Linux and Windows compatibility.
+- Linux only. Windows is deferred until the Linux media workflow is complete.
 - Local and network storage.
 - A setting to switch media previews off, and usage notes.
 
@@ -71,7 +71,7 @@ Contact sheets, five-frame filmstrip, timeline, interactive seeking, media infor
 
 ## M4: Playback integration
 
-mpv launching, resume, watched history, short playback previews, multiple-file and ordered playback, playback from the timeline position. Selection and scroll position are kept. Needs the owner's decision on the playback model first.
+mpv launching, resume, watched history, short playback previews, multiple-file and ordered playback, playback from the timeline position. Selection and scroll position are kept. Starts with mpv in its own window; the final playback model is still the owner's decision.
 
 ## M5: Core stabilization
 

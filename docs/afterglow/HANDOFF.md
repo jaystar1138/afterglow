@@ -24,12 +24,12 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 ## Next task after M1.1 (proposed, not approved)
 
 **M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: fast keyframe seek, then exact seek, short-clip fallback, check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
-Needs a portable process runner (no process groups). Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
+Linux only: use a process group and kill the group on cancel and timeout. Windows is deferred. Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
 
 ## Not verified yet
 
 - Terminals: M1.1 was checked in a real Kitty 0.32.2 window on a virtual display (Xvfb, software OpenGL) and in tmux with `TERM=xterm-kitty`. Rapid navigation, leaving a file mid-load, closing the panel and resizing were checked in Kitty. WezTerm, Ghostty and Konsole windows have not been tried, and Sixel has not been displayed. Kitty on Linux is the reference terminal, WezTerm and Ghostty come second, and Konsole is for Sixel. Windows Terminal is untested.
-- Platform order: Linux first. Native Windows keeps compiling and keeps Broot's behavior, but media features there are deferred. Broot turns Kitty detection off on non-Unix systems (`src/kitty/detect_support.rs`), so no picture can appear on native Windows. M1.1 does not change that. WSL2 is a later best-effort target.
+- Platform order: Linux only until the Linux media workflow is complete (owner, 2026-12-20). Broot's own Windows code stays untouched, and Windows media features and CI are deferred. Broot turns Kitty detection off on non-Unix systems (`src/kitty/detect_support.rs`), so no picture can appear on native Windows. M1.1 does not change that. WSL2 is a later best-effort target.
 - Nothing has been built or tested on Windows by this project's agents. PR #1 reports a Windows run that was not reproduced.
 - No measurement on rclone or other network storage.
 - FVM was read and its main behaviors confirmed in the code. It was not run (it does not build on Windows).

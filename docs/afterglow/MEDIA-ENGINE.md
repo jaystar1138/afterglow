@@ -20,13 +20,13 @@ Until FVM's license is settled, **no FVM code is copied**. Behavior is reimpleme
 ## Platform limits (verified)
 
 FVM does not compile on Windows: it uses Unix-only calls for process groups, child waiting and sockets.
-Broot supports and tests Windows, so anything written for Afterglow must be portable or clearly marked Unix only.
+Windows is deferred until the Linux media workflow is complete. Broot's own Windows code stays untouched. Afterglow's media code may use Unix calls, and a later Windows port is a separate decision.
 
 | FVM behavior | Unix-only piece | In Afterglow |
 |---|---|---|
-| Process control | Process groups, waiting by id | Start with the standard library's `Child::kill` and `try_wait` |
-| mpv window reuse | Unix sockets | M4: a named pipe on Windows |
-| Resume and watched files | Raw path bytes | M4: define the format for each platform |
+| Process control | Process groups, waiting by id | M1.2: own process group, wait loop with cancel and timeout, kill the group (`libc` is already a dependency) |
+| mpv window reuse | Unix sockets | M4: Unix socket. Windows deferred |
+| Resume and watched files | Raw path bytes | M4: Linux only. Other platforms deferred |
 | rclone detection | The Linux mount table | M2: see [PERFORMANCE](PERFORMANCE.md#slow-storage-proposed) |
 | Cache location | `HOME` only | Use the `directories` crate, already in Broot |
 

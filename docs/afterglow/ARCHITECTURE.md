@@ -72,7 +72,7 @@ Three details matter for media:
 | Filmstrip, scrubbing, resume | No | Yes | Yes (M3, M4) |
 | Changes to Broot | None | Same as 3 | A few small ones |
 | Changes to FVM | Needs a headless mode | **Large refactor** | None |
-| Works on Windows | With plain ffmpeg | Not today | Yes, with a small portable process runner |
+| Works on Windows | With plain ffmpeg | Not today | Deferred. Linux first, so no portable process runner is needed |
 | Blocked by | Frozen interface | FVM is private, unlicensed and still changing its cache | Nothing technical |
 
 **Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run). It cannot meet the rule that previews never block navigation.
@@ -103,7 +103,7 @@ selection moves ─► PreviewState::set_selected ─► Preview::Media (state: 
  tx_seqs: empty sequence ─► Dam::next wakes ─► redraw ─► view polls its ticket ─► picture
 ```
 
-- **`src/media/`** knows nothing about panels, keys or the terminal. It turns a path into a decoded picture, or an error, on a worker thread.
+- **`src/media/`**: the worker, the generator and the cancel token know nothing about panels, keys or the terminal. They turn a path into a decoded picture, or an error, on a worker thread. Only `view.rs` is a UI adapter: it draws that result through Broot's display types.
 - **One engine, one worker, one slot.** `AppContext` owns the engine, as it owns `preview_transformers`. A new request replaces the one in the slot and cancels it. At most one job runs and one waits. Nothing else is queued, so the queue cannot grow.
 - **Each request has its own result channel**, owned by the `Preview::Media` that asked for it. Replacing or dropping the preview drops the channel, which also cancels the job. A result can only reach the view that asked, so an old result cannot overwrite a newer selection. There is no shared "current request" to compare.
 - **Waiting for the delay happens on the worker.** If the slot changes during the 150 ms, nothing is started. Fast scrolling starts no work.
