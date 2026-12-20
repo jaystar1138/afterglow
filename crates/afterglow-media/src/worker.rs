@@ -179,6 +179,36 @@ impl MediaEngine {
             let _ = shared.waker.set(Box::new(waker));
         }
     }
+    /// Call the waker once, `delay` from now, on a short-lived thread. For a
+    /// caller which has decided to act at a later time (a retry which is not yet
+    /// allowed) and has no timer of its own: the event loop wakes, redraws, and
+    /// the caller sees that the time has come. Does nothing when the engine is
+    /// disabled, and nothing happens at the end of the delay when it is closed
+    /// or has no waker. A caller which no longer cares gets a harmless redraw.
+    pub fn wake_after(
+        &self,
+        delay: Duration,
+    ) {
+        let Some(shared) = &self.shared else {
+            return;
+        };
+        let shared = Arc::clone(shared);
+        let spawned = thread::Builder::new()
+            .name("media-wake".to_string())
+            .spawn(move || {
+                thread::sleep(delay);
+                if shared.lock().closed {
+                    return;
+                }
+                if let Some(waker) = shared.waker.get() {
+                    let _ = panic::catch_unwind(AssertUnwindSafe(waker));
+                }
+            });
+        if let Err(e) = spawned {
+            log::warn!("can't schedule a media wake-up: {e}");
+        }
+    }
+
     /// Ask for a picture of `path`, replacing any previous request.
     ///
     /// Returns None when the engine is disabled or closed, or when the worker

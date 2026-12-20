@@ -11,3 +11,5 @@ afterglow-media = { path = "../afterglow-media" }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false }
+# request counters, to prove that a refresh storm starts nothing
+afterglow-media = { path = "../afterglow-media", features = ["test-support"] }

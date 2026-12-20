@@ -43,6 +43,12 @@ pub struct PreviewSession<T = Thumbnail> {
     refreshing: Option<MediaTicket>,
     /// a refresh came while a request was running: ask again when it ends
     stale: bool,
+    /// a change was seen while the preview was failed, or while the request
+    /// which failed was running, and the retry window had not ended: try
+    /// again when it does, so the last change is never lost
+    retry_pending: bool,
+    /// how long a failure waits before a refresh tries again
+    retry_after: Duration,
 }
 
 impl<T> PreviewSession<T> {
@@ -61,7 +67,19 @@ impl<T> PreviewSession<T> {
             identity: None,
             refreshing: None,
             stale: false,
+            retry_pending: false,
+            retry_after: RETRY_FAILED,
         })
+    }
+
+    /// Change how long a failure waits before a refresh tries again. A
+    /// frontend which wants another delay, and a test which can't wait
+    /// `RETRY_FAILED`, set it right after `select`.
+    pub fn set_retry_after(
+        &mut self,
+        retry_after: Duration,
+    ) {
+        self.retry_after = retry_after;
     }
 
     /// Apply one available result without blocking. Convert a new frame once,
@@ -73,6 +91,11 @@ impl<T> PreviewSession<T> {
         convert: impl FnOnce(&Path, u64, Thumbnail) -> T,
     ) -> bool {
         let mut changed = false;
+        if self.retry_due(now) {
+            self.retry_pending = false;
+            self.restart(engine, now);
+            return true;
+        }
         if let Some(ticket) = self.active_ticket() {
             match ticket.poll() {
                 TicketState::Pending => return false,
@@ -98,8 +121,43 @@ impl<T> PreviewSession<T> {
             self.stale = false;
             self.ask_refresh(engine, now);
             changed |= !self.is_ready();
+        } else if self.stale && self.failure().is_some() {
+            // the change came while the request which failed was running, so
+            // that failure may be about the file as it was
+            self.stale = false;
+            self.defer_retry(engine, now);
         }
         changed
+    }
+
+    /// Whether a change is waiting for the retry window to end, and the window has ended
+    fn retry_due(
+        &self,
+        now: Instant,
+    ) -> bool {
+        match &self.state {
+            State::Failed { at, .. } if self.retry_pending => {
+                now.saturating_duration_since(*at) >= self.retry_after
+            }
+            _ => false,
+        }
+    }
+
+    /// A change came inside the retry window: remember it, and have the event
+    /// loop woken when the window ends. Once per failure.
+    fn defer_retry(
+        &mut self,
+        engine: &MediaEngine,
+        now: Instant,
+    ) {
+        if self.retry_pending {
+            return;
+        }
+        if let State::Failed { at, .. } = &self.state {
+            let left = (*at + self.retry_after).saturating_duration_since(now);
+            self.retry_pending = true;
+            engine.wake_after(left);
+        }
     }
 
     fn active_ticket(&self) -> Option<&MediaTicket> {
@@ -156,6 +214,7 @@ impl<T> PreviewSession<T> {
             Some(ticket) => {
                 self.state = State::Loading(ticket);
                 self.refreshing = None;
+                self.retry_pending = false;
             }
             None => self.fail("the preview worker is not available".to_string(), now),
         }
@@ -166,7 +225,10 @@ impl<T> PreviewSession<T> {
     ///
     /// - loading: the answer may be older than the change, so ask again when it comes
     /// - showing a picture: the worker checks the file, and the picture stays
-    /// - failed: tried again once `RETRY_FAILED` has passed since the failure
+    /// - failed: tried again once `RETRY_FAILED` has passed since the failure.
+    ///   A refresh before that is remembered, and the engine's waker is called
+    ///   when the time comes, so a file which is fixed a moment after it failed
+    ///   is not left showing the error. At most one retry per window.
     pub fn refresh(
         &mut self,
         engine: &MediaEngine,
@@ -182,9 +244,12 @@ impl<T> PreviewSession<T> {
                 }
             }
             State::Failed { at, .. } => {
-                if now.saturating_duration_since(*at) >= RETRY_FAILED {
+                if now.saturating_duration_since(*at) >= self.retry_after {
                     self.stale = false;
+                    self.retry_pending = false;
                     self.restart(engine, now);
+                } else {
+                    self.defer_retry(engine, now);
                 }
             }
         }
