@@ -19,10 +19,9 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 ## Current state
 
 - M0 is done. The foundation documents and the specification are merged.
-- **M1.1 is implemented** on `feature/m1-async-preview`: asynchronous preview infrastructure. Its pull request is a draft for the owner's review. Do not merge it without the owner. Evidence is in [PERFORMANCE](PERFORMANCE.md#m11-measured-on-linux).
-- The [reference review](REFERENCE-ARCHITECTURE.md) compared the design with Yazi, nnn and others. It recommends no change to M1.1. Its section on Codex's validation branches changes one M1.2 recommendation: do not rely on a keyframe-only seek, which can return nothing with exit status 0.
-- Before M1.2: Codex's `codex/preview-research` creates a file at the same path as `REFERENCE-ARCHITECTURE.md`. Agree a name and order for the two before either merges.
-- **M1.2 is implemented**, in the original layout (`src/media/`) as stacked draft pull requests on top of M1.1, and as the local, unpublished hybrid workspace on `experiment/shared-media-engine`. The pull requests hold: the process runner, ffmpeg frame extraction, the seek comparison, ffmpeg turned on with the `media_previews` setting, and a follow-up for review findings (file checks on the worker, process ownership, damaged frames). Merge order for the owner: the review fixes, the docs, M1.1, then M1.2 in order. Each pull request targets the one before it.
+- M1.1 merged in #4. Real thumbnails merged in #8 and the hybrid workspace merged in #13. The comparison build remains available at `c041bd58`.
+- The [Linux CI proposal](https://github.com/jaystar1138/afterglow/pull/14) carries forward the templates and checks from #5. The [metadata proposal](https://github.com/jaystar1138/afterglow/pull/15) adds a library API for individual files. The panel and cache remain separate work.
+- Track [Python automation](https://github.com/jaystar1138/afterglow/issues/12) and [retry cancellation](https://github.com/jaystar1138/afterglow/issues/16) during M1.3.
 - **M1.3 checks have been run on Linux** with generated clips in a pseudo-terminal: four formats, short clips, 100-video navigation, quit during extraction, a hung ffmpeg, damaged files, missing ffmpeg and non-media files. The original layout and the hybrid were compared on the same generated fixtures and behave the same, see [PERFORMANCE](PERFORMANCE.md#hybrid-workspace-compared-with-the-original-layout). That comparison also records a retry bug found and fixed in the hybrid (a file fixed inside the 10 s window stayed on the error). No mpv, no persistent cache, no media panel beyond one picture, no theme work, no executable rename.
 
 ## Next

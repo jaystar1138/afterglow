@@ -49,7 +49,7 @@ Metadata loads independently of the picture: a failed probe never hides a valid 
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| MP-01–04 | Open in mpv and return | **Different model.** FVM starts mpv detached in its own window and keeps running. There is nothing to return from | Start with the detached window (FVM way). The final model, detached or hand the terminal to mpv, stays open ([DECISIONS](DECISIONS.md#waiting-for-the-owner)) | Reimplement | mpv | M4 | Names with spaces work, selection and scroll kept, missing mpv explained, browsing continues while mpv plays | Not started |
+| MP-01–04 | Detached playback | Separate mpv window | Keep browsing and refresh the played file only | Reimplement | mpv | M4 | Launch paths with spaces, handle missing mpv and preserve navigation made during playback | Not started |
 | MP-05 | Resume | Yes. Saves position on quit | Same | Reimplement | mpv | M4 | Resume after restart | Not started |
 | MP-06 | Progress and watched update | Yes. Marks watched when played | Same | Reimplement | MP-05 | M4 | Played file updated, also while another file is selected | Not started |
 | MP-07 | Short preview clip | Yes. Muted clip, 10 s by default, from 25% or the playhead | Same, without losing long-form progress | Reimplement | mpv | M4 | Progress unchanged after a peek | Not started |
