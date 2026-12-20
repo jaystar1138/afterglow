@@ -31,6 +31,7 @@ pub use {
     view::MediaView,
     worker::{
         MediaEngine,
+        WORKER_THREAD_NAME,
         MediaTicket,
         TicketState,
     },

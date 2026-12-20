@@ -213,11 +213,21 @@ fn clear_resources() {
     graphics::manager().lock().unwrap().delete_temp_files();
 }
 
+/// Whether a panic on the named thread ends the application. The media worker
+/// catches its panics, and the interface goes on using the terminal.
+fn panic_ends_application(thread_name: Option<&str>) -> bool {
+    thread_name != Some(crate::media::WORKER_THREAD_NAME)
+}
+
 /// Install a panic hook which restores the terminal to a usable
 /// state before the panic message is printed
 fn install_panic_hook(capture_mouse: bool) {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
+        if !panic_ends_application(std::thread::current().name()) {
+            hook(panic_info); // the message only
+            return;
+        }
         use crokey::crossterm::{
             event::PopKeyboardEnhancementFlags,
             terminal,
@@ -244,4 +254,17 @@ pub fn ask_authorization() -> io::Result<bool> {
     io::stdin().read_line(&mut answer)?;
     let answer = answer.trim();
     Ok(!matches!(answer, "n" | "N"))
+}
+
+#[cfg(test)]
+mod panic_hook_tests {
+    use super::panic_ends_application;
+
+    #[test]
+    fn only_a_media_worker_panic_leaves_the_terminal_alone() {
+        assert!(!panic_ends_application(Some("media-worker")));
+        assert!(panic_ends_application(Some("main")));
+        assert!(panic_ends_application(Some("watcher")));
+        assert!(panic_ends_application(None));
+    }
 }

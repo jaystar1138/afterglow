@@ -24,6 +24,8 @@ use {
             Preview,
             PreviewMode,
             PreviewState,
+            PreviewTransformerConf,
+            PreviewTransformers,
         },
         task_sync::{
             Dam,
@@ -115,6 +117,10 @@ impl ThumbnailSource for TestSource {
             assert!(cancel.wait_timeout(DEADLINE), "never cancelled");
             self.cancel_seen.lock().unwrap().send(name).unwrap();
             return Err(MediaError::Cancelled);
+        } else if name.starts_with("who") {
+            // reports the thread it runs on
+            let thread = thread::current().name().unwrap_or("").to_string();
+            self.cancel_seen.lock().unwrap().send(thread).unwrap();
         } else if name.starts_with("boom") {
             panic!("the generator panics, as a test");
         } else if name.starts_with("fail") {
@@ -326,6 +332,16 @@ fn a_panicking_generator_costs_one_preview_not_the_worker() {
 }
 
 #[test]
+fn the_worker_thread_has_the_name_the_panic_hook_looks_for() {
+    let rig = Rig::new(Duration::ZERO);
+    let _ticket = rig.engine.request(&p("who_a.mp4")).unwrap();
+    assert_eq!(
+        rig.cancel_seen.recv_timeout(DEADLINE).unwrap(),
+        super::WORKER_THREAD_NAME
+    );
+}
+
+#[test]
 fn shutdown_cancels_the_job_and_stops_the_worker_without_waiting_for_it() {
     let rig = Rig::new(Duration::ZERO);
     let _ticket = rig.engine.request(&p("hang_a.mp4")).unwrap();
@@ -358,6 +374,40 @@ fn shutdown_disconnects_a_waiting_ticket() {
     rig.engine.shutdown();
     assert_eq!(failure(ticket.poll()), "the preview worker stopped");
     rig.nothing_started();
+}
+
+#[test]
+fn a_worker_which_dies_wakes_the_interface_so_the_failure_is_drawn() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (started_tx, _started) = mpsc::channel();
+    let (cancel_tx, _cancel_seen) = mpsc::channel();
+    let source = TestSource {
+        started: Mutex::new(started_tx),
+        cancel_seen: Mutex::new(cancel_tx),
+        gates: Arc::default(),
+    };
+    let engine = MediaEngine::new(Arc::new(source), Duration::ZERO);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    // the first wake-up panics and ends the worker, the next one must still happen
+    engine.set_waker(move || {
+        if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+            panic!("the waker panics, as a test");
+        }
+    });
+    let ticket = engine.request(&p("a.mp4")).unwrap();
+    assert!(engine.join(DEADLINE), "the worker should have ended");
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "no wake-up after the death");
+    drop(ticket);
+}
+
+#[test]
+fn a_normal_shutdown_does_not_wake_the_interface() {
+    let rig = Rig::new(NEVER);
+    let _ticket = rig.engine.request(&p("a.mp4")).unwrap();
+    rig.engine.shutdown();
+    assert!(rig.engine.join(DEADLINE));
+    rig.not_woken();
 }
 
 #[test]
@@ -655,4 +705,44 @@ fn a_media_preview_does_not_ask_for_a_pending_task() {
     let f = files();
     let state = new_state(&f.mp4, &con);
     assert!(state.get_pending_task().is_none());
+}
+
+// ---------------------------------------------------------------- transformers
+
+fn text_copy_transformer(command: &[&str]) -> PreviewTransformers {
+    PreviewTransformers::new(&[PreviewTransformerConf {
+        input_extensions: vec!["mp4".to_string()],
+        output_extension: "txt".to_string(),
+        command: command.iter().map(ToString::to_string).collect(),
+        mode: PreviewMode::Text,
+    }])
+    .unwrap()
+}
+
+#[test]
+fn a_transformer_which_succeeds_keeps_the_video_away_from_the_media_preview() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let mut con = rig.con();
+    con.preview_transformers = text_copy_transformer(&["cp", "{input-path}", "{output-path}"]);
+    let f = files();
+    let mut state = new_state(&f.mp4, &con);
+    assert!(!state.is_previewing_media());
+    // a new selection takes the same road
+    state.set_selected(f.text.clone(), None, &con);
+    state.set_selected(f.other_mp4.clone(), None, &con);
+    assert!(!state.is_previewing_media());
+    assert_eq!(con.media.requests_made(), 0);
+    rig.nothing_started();
+}
+
+#[test]
+fn a_transformer_which_fails_leaves_the_video_to_the_media_preview() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let mut con = rig.con();
+    con.preview_transformers = text_copy_transformer(&["false", "{input-path}", "{output-path}"]);
+    let f = files();
+    let state = new_state(&f.mp4, &con);
+    assert!(state.is_previewing_media());
+    assert_eq!(con.media.requests_made(), 1);
+    assert_eq!(rig.started(), "a.mp4");
 }

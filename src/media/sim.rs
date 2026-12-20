@@ -20,7 +20,8 @@ use {
 
 /// Waits, then returns a generated picture whose color depends on the file
 /// name, so that a picture of the wrong file is easy to spot.
-/// A file name containing "broken" fails instead.
+/// A file name containing "broken" fails instead, and one containing "panic"
+/// panics, to check what a crashing generator does to the terminal.
 pub struct SimulatedSource {
     latency: Duration,
 }
@@ -50,6 +51,9 @@ impl ThumbnailSource for SimulatedSource {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        if name.contains("panic") {
+            panic!("simulated generator panic");
+        }
         if name.contains("broken") {
             return Err(MediaError::Failed("simulated failure".to_string()));
         }
