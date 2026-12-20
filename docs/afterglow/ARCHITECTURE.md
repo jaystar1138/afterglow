@@ -72,11 +72,11 @@ Three details matter for media:
 | Changes to Broot | None | Same as 3 | A few small ones |
 | Changes to FVM | Needs a headless mode | **Large refactor** | None |
 | Works on Windows | With plain ffmpeg | Not today | Deferred. Linux first, so no portable process runner is needed |
-| Blocked by | Frozen interface | FVM is private, unlicensed and still changing its cache | Nothing technical |
+| Blocked by | Frozen interface | FVM is private and still changing its cache | Nothing technical |
 
 **Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run). It cannot meet the rule that previews never block navigation.
 
-**Strategy 2** is tidy but early. It does not remove any Broot work, it would change FVM (which is off limits), and a public program cannot depend on a private, unlicensed crate.
+**Strategy 2** is tidy but early. It does not remove any Broot work, it would change FVM (which is off limits), and a public program cannot depend on a private crate.
 
 **Strategy 3** is decided. It still runs ffmpeg as a separate process, so a bad video cannot crash Afterglow.
 
@@ -135,3 +135,21 @@ Only when all of these are true:
 4. License and publication are decided.
 
 Until then, keep the library local to Afterglow.
+
+## Selected-file metadata in the single worker
+
+A consumer that needs metadata selects with `PreviewSession::select_with_metadata`.
+Ordinary thumbnail requests (including today's picture-only panel) start no ffprobe.
+Submitting a second request from the view would cancel whatever is newest by then.
+Instead the worker publishes the picture first, then probes under the same request
+ID and cancellation token, without another debounce or queue entry. A separate
+one-result channel lets the session keep the ticket after converting the frame.
+Replacement, ticket drop and shutdown cancel both phases. Ignore buffered metadata
+after replacement. Check the picture's file identity before and after probing.
+A refresh takes priority. Keep completed facts for an unchanged file and resume
+an interrupted probe if needed. A new picture clears the previous facts.
+
+Keep a decodable frame even on decoder failure. A complete image can be validated
+by decoding it. A truncated numeric field can still parse as a plausible duration
+or size, so discard stdout on nonzero ffprobe exit. On success keep valid fields
+independently. Metadata errors never replace the picture or trigger a frame retry.

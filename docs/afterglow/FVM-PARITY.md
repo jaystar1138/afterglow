@@ -8,7 +8,7 @@ The IDs come from the [specification](../../SPEC.md).
 **How to read it**
 
 - **FVM today** was checked against FVM's source in December 2026. *Yes* means present and working in the code. *Partial* says what is missing. *No* means FVM does not do it, so the row is an enhancement, not parity.
-- **Strategy**: *Reimplement* means write it new for Broot's preview panel, guided by the behavior. No FVM code is copied until its license is settled ([DECISIONS](DECISIONS.md#waiting-for-the-owner)). *Reuse Broot* means Broot already does it.
+- **Strategy**: *Reimplement* means write it new for Broot's preview panel, guided by the behavior. The metadata reader is adapted under the [FVM MIT license](../../crates/afterglow-media/LICENSE-FVM). *Reuse Broot* means Broot already does it.
 - **Status** values: `Not started`, `Implemented` (code exists, untested), `Tested` (automated test linked), `Verified` (checked by hand in a real terminal, with the terminal named). A row is never ahead of its evidence.
 - Private source paths are deliberately not listed here. The detailed mapping stays local.
 
@@ -33,10 +33,10 @@ The IDs come from the [specification](../../SPEC.md).
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| MI-01–04 | Name, duration, size, dimensions | Yes. One line: duration, size, resolution | Same, as panel text | Reimplement | ffprobe | M2 | Known file matches ffprobe | Not started |
-| MI-05 | Video codec | Yes | Same | Reimplement | ffprobe | M2 | Known file | Not started |
+| MI-01–04 | Name, duration, size, dimensions | Yes. One line: duration, size, resolution | Same, as panel text | Adapt | ffprobe | M2 | Known file matches ffprobe | Library tested on a generated silent clip. Panel pending |
+| MI-05 | Video codec | Yes | Same | Adapt | ffprobe | M2 | Known file | Library tested on a generated silent clip. Panel pending |
 | MI-05 | Audio codec | **No.** Only the first video stream is read | Add | New | ffprobe | M2 | Silent video shows none, no error | Not started |
-| MI-07 | Frame rate | Yes | Same | Reimplement | ffprobe | M2 | Known file | Not started |
+| MI-07 | Frame rate | Yes | Same | Adapt | ffprobe | M2 | Known file | Library tested on a generated silent clip. Panel pending |
 | MI-08 | Bitrate | **No** | Add | New | ffprobe | M2 | Known file | Not started |
 | MI-09 | Modification date | Partial. Used for sorting and listing | Show in panel | Reuse Broot | none | M2 | Matches the file | Not started |
 | MI-10 | Playback position | Yes. Read from mpv's resume files | Same | Reimplement | mpv | M4 | Position after quitting mpv | Not started |
@@ -49,7 +49,7 @@ Metadata loads independently of the picture: a failed probe never hides a valid 
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| MP-01–04 | Open in mpv and return | **Different model.** FVM starts mpv detached in its own window and keeps running. There is nothing to return from | Start with the detached window (FVM way). The final model, detached or hand the terminal to mpv, stays open ([DECISIONS](DECISIONS.md#waiting-for-the-owner)) | Reimplement | mpv | M4 | Names with spaces work, selection and scroll kept, missing mpv explained, browsing continues while mpv plays | Not started |
+| MP-01–04 | Detached playback | Separate mpv window | Keep browsing and refresh the played file only | Reimplement | mpv | M4 | Launch paths with spaces, handle missing mpv and preserve navigation made during playback | Not started |
 | MP-05 | Resume | Yes. Saves position on quit | Same | Reimplement | mpv | M4 | Resume after restart | Not started |
 | MP-06 | Progress and watched update | Yes. Marks watched when played | Same | Reimplement | MP-05 | M4 | Played file updated, also while another file is selected | Not started |
 | MP-07 | Short preview clip | Yes. Muted clip, 10 s by default, from 25% or the playhead | Same, without losing long-form progress | Reimplement | mpv | M4 | Progress unchanged after a peek | Not started |

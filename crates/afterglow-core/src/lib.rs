@@ -1,7 +1,9 @@
 //! Frontend-independent preview selection, refresh and retry policy.
 //! The caller supplies time, a media engine and a conversion for ready frames.
 
-use afterglow_media::{MediaEngine, MediaTicket, SourceIdentity, Thumbnail, TicketState};
+use afterglow_media::{
+    MediaEngine, MediaTicket, SourceIdentity, Thumbnail, TicketState, VideoMetadata,
+};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -37,6 +39,9 @@ enum State<T> {
 pub struct PreviewSession<T = Thumbnail> {
     path: PathBuf,
     state: State<T>,
+    with_metadata: bool,
+    probing: Option<MediaTicket>,
+    metadata: Option<VideoMetadata>,
     /// the version of the file the picture shows, when the worker knew it
     identity: Option<SourceIdentity>,
     /// the worker is checking, or making again, the picture on screen
@@ -51,18 +56,62 @@ pub struct PreviewSession<T = Thumbnail> {
     retry_after: Duration,
 }
 
+fn request(
+    engine: &MediaEngine,
+    path: &Path,
+    known: Option<SourceIdentity>,
+    with_metadata: bool,
+    have_metadata: bool,
+) -> Option<MediaTicket> {
+    #[cfg(unix)]
+    if with_metadata {
+        return engine.request_with_metadata(path, known, have_metadata);
+    }
+    #[cfg(not(unix))]
+    let _ = (with_metadata, have_metadata);
+    match known {
+        Some(version) => engine.refresh(path, version),
+        None => engine.request(path),
+    }
+}
+
 impl<T> PreviewSession<T> {
     /// Select an eligible video. Return None to let the caller use its normal fallback.
     pub fn select(
         path: &Path,
         engine: &MediaEngine,
     ) -> Option<Self> {
+        Self::start(path, engine, false)
+    }
+
+    /// Select a video and collect optional facts after its picture.
+    #[cfg(unix)]
+    pub fn select_with_metadata(
+        path: &Path,
+        engine: &MediaEngine,
+    ) -> Option<Self> {
+        Self::start(path, engine, true)
+    }
+
+    /// Facts for the displayed picture, if available.
+    pub fn metadata(&self) -> Option<&VideoMetadata> {
+        self.metadata.as_ref()
+    }
+
+    fn start(
+        path: &Path,
+        engine: &MediaEngine,
+        with_metadata: bool,
+    ) -> Option<Self> {
         if !is_media_path(path) {
             return None;
         }
-        let ticket = engine.request(path)?;
+        let ticket = request(engine, path, None, with_metadata, false)?;
         Some(Self {
             path: path.to_path_buf(),
+            with_metadata,
+            probing: None,
+            metadata: None,
             state: State::Loading(ticket),
             identity: None,
             refreshing: None,
@@ -99,7 +148,12 @@ impl<T> PreviewSession<T> {
         if let Some(ticket) = self.active_ticket() {
             match ticket.poll() {
                 TicketState::Pending => return false,
-                TicketState::Unchanged if self.is_ready() => self.refreshing = None,
+                TicketState::Unchanged if self.is_ready() => {
+                    let ticket = self.refreshing.take();
+                    if self.with_metadata && self.metadata.is_none() {
+                        self.probing = ticket;
+                    }
+                }
                 TicketState::Unchanged => {
                     self.fail("no picture".to_string(), now);
                     changed = true;
@@ -107,8 +161,15 @@ impl<T> PreviewSession<T> {
                 TicketState::Ready(thumbnail) => {
                     let id = ticket.id();
                     self.identity = thumbnail.identity;
-                    self.state = State::Ready(convert(&self.path, id, thumbnail));
-                    self.refreshing = None;
+                    let ready = State::Ready(convert(&self.path, id, thumbnail));
+                    let ticket = match std::mem::replace(&mut self.state, ready) {
+                        State::Loading(ticket) => Some(ticket),
+                        _ => self.refreshing.take(),
+                    };
+                    self.metadata = None;
+                    if self.with_metadata && self.identity.is_some() {
+                        self.probing = ticket;
+                    }
                     changed = true;
                 }
                 TicketState::Failed(message) => {
@@ -126,6 +187,13 @@ impl<T> PreviewSession<T> {
             // that failure may be about the file as it was
             self.stale = false;
             self.defer_retry(engine, now);
+        }
+        if let Some(result) = self.probing.as_ref().and_then(MediaTicket::poll_metadata) {
+            self.probing = None;
+            if let Ok(facts) = result {
+                self.metadata = Some(facts);
+                changed = true;
+            }
         }
         changed
     }
@@ -186,6 +254,8 @@ impl<T> PreviewSession<T> {
         message: String,
         now: Instant,
     ) {
+        self.probing = None;
+        self.metadata = None;
         self.state = State::Failed { message, at: now };
         self.refreshing = None;
     }
@@ -195,8 +265,15 @@ impl<T> PreviewSession<T> {
         engine: &MediaEngine,
         now: Instant,
     ) {
+        self.probing = None;
         self.refreshing = match self.identity {
-            Some(known) => engine.refresh(&self.path, known),
+            Some(known) => request(
+                engine,
+                &self.path,
+                Some(known),
+                self.with_metadata,
+                self.metadata.is_some(),
+            ),
             // the worker never said which version this is: make it again
             None => None,
         };
@@ -210,7 +287,9 @@ impl<T> PreviewSession<T> {
         engine: &MediaEngine,
         now: Instant,
     ) {
-        match engine.request(&self.path) {
+        self.probing = None;
+        self.metadata = None;
+        match request(engine, &self.path, None, self.with_metadata, false) {
             Some(ticket) => {
                 self.state = State::Loading(ticket);
                 self.refreshing = None;
