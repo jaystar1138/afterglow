@@ -59,7 +59,7 @@ M1.1 builds exactly these. Files are added when a milestone needs them, not befo
 
 Behavior worth keeping from FVM, because it was learned from real defects:
 
-- Try a fast keyframe seek first, then an exact one.
+- Afterglow's default is a normal seek, then one retry from the start of the file. A keyframe-only seek was measured and rejected as the default ([PERFORMANCE](PERFORMANCE.md#m12-seek-comparison-linux)).
 - If the clip is shorter than the seek time, use an earlier frame.
 - Check that the output file really has content. ffmpeg can succeed without writing a frame.
 - Remember a failed file for a short time, but never count a cancelled job as a failure.

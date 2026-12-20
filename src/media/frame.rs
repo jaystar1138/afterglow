@@ -27,19 +27,6 @@ const OUTPUT_CAP: usize = 16 * 1024 * 1024;
 /// Pictures larger than this, in either direction, are refused
 const MAX_SIDE: u32 = 8192;
 
-/// How ffmpeg looks for the frame. The three ways differ in speed and in how
-/// close the frame is to the asked time ([PERFORMANCE](../../docs/afterglow/PERFORMANCE.md)).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // the other two are compared in the seek benchmark
-pub enum SeekMode {
-    /// jump to the nearest earlier keyframe, then decode up to the time
-    Normal,
-    /// look at keyframes only: nothing is decoded in between
-    Keyframes,
-    /// keyframes only, and don't decode up to the exact time
-    KeyframesInexact,
-}
-
 /// Makes the picture of a video with ffmpeg
 #[derive(Debug, Clone)]
 pub struct FfmpegSource {
@@ -47,7 +34,6 @@ pub struct FfmpegSource {
     seek: Duration,
     width: u32,
     timeout: Duration,
-    mode: SeekMode,
 }
 
 impl Default for FfmpegSource {
@@ -57,7 +43,6 @@ impl Default for FfmpegSource {
             seek: Duration::from_secs(10),
             width: 640,
             timeout: Duration::from_secs(20),
-            mode: SeekMode::Normal,
         }
     }
 }
@@ -88,15 +73,6 @@ impl FfmpegSource {
         self.timeout = timeout;
         self
     }
-    #[allow(dead_code)] // tests and the seek comparison
-    pub fn with_mode(
-        mut self,
-        mode: SeekMode,
-    ) -> Self {
-        self.mode = mode;
-        self
-    }
-
     fn command(
         &self,
         path: &Path,
@@ -104,15 +80,8 @@ impl FfmpegSource {
     ) -> Command {
         let mut cmd = Command::new(&self.program);
         cmd.args(["-nostdin", "-v", "error"]);
-        match self.mode {
-            SeekMode::Normal => {}
-            SeekMode::Keyframes => {
-                cmd.args(["-skip_frame", "nokey"]);
-            }
-            SeekMode::KeyframesInexact => {
-                cmd.args(["-skip_frame", "nokey", "-noaccurate_seek"]);
-            }
-        }
+        // A normal seek: the nearest keyframe, then decode up to the time. Keyframe-only
+        // seeking was measured and is not used ([PERFORMANCE](../../docs/afterglow/PERFORMANCE.md)).
         // `file:` keeps a name like `a:b.mp4` or `-x.mkv` from being read as
         // something else
         let mut input = OsString::from("file:");

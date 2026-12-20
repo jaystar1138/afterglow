@@ -23,7 +23,7 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 
 ## Next task after M1.1 (proposed, not approved)
 
-**M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: fast keyframe seek, then exact seek, short-clip fallback, check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
+**M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: normal seek, then one retry from the start for short clips (decided by the [seek comparison](PERFORMANCE.md#m12-seek-comparison-linux)), check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
 Linux only: use a process group and kill the group on cancel and timeout. Windows is deferred. Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
 
 ## Not verified yet

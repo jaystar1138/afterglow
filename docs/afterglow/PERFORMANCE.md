@@ -83,6 +83,47 @@ Same container as above. Release build with `--features dev-media-sim` (a simula
 
 Not checked: WezTerm, Ghostty and Konsole windows, Sixel, native Windows, WSL2, network storage. The virtual display uses software rendering, so Kitty's own drawing speed says nothing about real hardware. Broot's file watcher reported nothing in this container, in the plain build too, so file watching was exercised only through `:refresh`.
 
+### M1.2 seek comparison (Linux)
+
+Measured 2026-12-20 in the `afterglow-dev` container (Debian trixie, ffmpeg 7.1.6, default decoder threads), on the same machine as the baseline above. Three ways to ask ffmpeg for one frame at a set time, each writing a 640 pixel wide PNG to a pipe, as the application does:
+
+- **normal**: `-ss T -i FILE`. The nearest keyframe, then decoding up to T.
+- **keyframes**: `-skip_frame nokey -ss T -i FILE`. Nothing between keyframes is decoded.
+- **inexact**: `-skip_frame nokey -noaccurate_seek -ss T -i FILE`. The option pair FVM's fast path uses.
+
+Median of 5 runs after one warm-up run with the file in the page cache. CPU is the child's user plus system time. "Valid" counts runs that exited cleanly and gave a whole PNG.
+
+| Input, seek at 10 s unless noted | normal | keyframes | inexact |
+|---|---|---|---|
+| H.264 1080p, 60 s, keyframe every 8.3 s | 183 ms, 590 ms CPU, 5/5 | 121 ms, 173 ms CPU, 5/5 | 133 ms, 202 ms CPU, 5/5 |
+| H.264 1080p, 60 s, one keyframe at the start | 378 ms, 2066 ms CPU, 5/5 | 364 ms, **0/5** | 351 ms, **0/5** |
+| HEVC 1080p, 30 s | 200 ms, 866 ms CPU, 5/5 | 148 ms, 176 ms CPU, 5/5 | 160 ms, 183 ms CPU, 5/5 |
+| VP9 1080p, 20 s | 279 ms, 749 ms CPU, 5/5 | 258 ms, 679 ms CPU, 5/5 | 258 ms, 1022 ms CPU, 5/5 |
+| H.264 4K, 15 s | 440 ms, 1869 ms CPU, 5/5 | 178 ms, **0/5** | 179 ms, **0/5** |
+| H.264 360p, 1 hour at 2 fps, seek at 30 min | 99 ms, 118 ms CPU, 5/5 | 86 ms, 100 ms CPU, 5/5 | 88 ms, 99 ms CPU, 5/5 |
+| 0.4 s clip, seek at 10 s | **0/5** | **0/5** | **0/5** |
+
+The 0.4 second clip has no frame at 10 s in any mode, which is why the source retries from the start of the file.
+
+**Accuracy.** A 120 s clip with a keyframe every 8.3 s, painted so a frame shows its own time. Asked for 10, 37.3 and 61 s:
+
+| Mode | Time of the frame given |
+|---|---|
+| normal | within 0.1 s of the asked time |
+| keyframes and inexact | the next keyframe: 6.5, 4.4 and 5.5 s late |
+
+At 99.9 s all three were within 0.3 s, because a keyframe happened to be close.
+
+**What it says**
+- On ordinary files keyframe-only is about 60 ms faster and uses about a third of the CPU. It also gives the next keyframe, so the frame was up to a whole keyframe interval from the asked time.
+- On sparse keyframes and on 4K it gave no picture at all in every run, so a retry costs the failed attempt plus the normal one: about 620 ms for the 4K file (178 plus 440), against 440 ms for normal alone.
+- `-noaccurate_seek` made no useful difference to latency here. It matches the keyframes-only results, and in the VP9 case it used more CPU.
+- Normal seek always produced a picture where one existed. Its worst case, 4K, is 440 ms, which with the 150 ms selection delay is about 590 ms and misses the 500 ms target on that input.
+
+**Decision.** The default is a normal seek, then one retry from the start. Keyframe-only is not used. The timeline in M3 needs the time to be right, and a thumbnail that sometimes comes from a different part of the video is a worse failure than 60 ms. If CPU use at idle browsing turns out to matter, keyframe-only is the lever, with the normal seek as the retry.
+
+**Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. The 4K input is the only one that misses the 500 ms target.
+
 ## Budgets (proposed)
 
 | Rule | Target |
@@ -101,7 +142,7 @@ Decoding the picture also belongs on the worker thread.
 On rclone and other network mounts, every seek is a download.
 
 - Only the selected file is read. No prefetch, filmstrip, contact sheet or folder-wide probing unless asked for.
-- Use the fast keyframe seek, one process at a time, with a timeout.
+- Use the normal seek, one process at a time, with a timeout. Whether a keyframe-only seek reads less over a mount is not measured, and it was not accurate enough or reliable enough locally to be the default.
 - Look up the cache using details Broot already has, rather than reading the file again.
 - Show "loading", and let the user move on at once.
 

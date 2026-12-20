@@ -16,7 +16,7 @@ The IDs come from the [specification](../../SPEC.md).
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| VP-01 | Thumbnail at a set time | Yes. One frame, 20 s in by default, settable by option or configuration. Fast keyframe seek, then exact seek | Same, in Broot's preview panel | Reimplement | ffmpeg | M1.2 | MP4, MKV, AVI and WebM each show a frame | Not started |
+| VP-01 | Thumbnail at a set time | Yes. One frame, 20 s in by default, settable by option or configuration. Fast keyframe seek, then exact seek | Same frame time, in Broot's preview panel. A normal seek, not keyframe-only (measured, see PERFORMANCE) | Reimplement | ffmpeg | M1.2 | MP4, MKV, AVI and WebM each show a frame | Not started |
 | VP-02 | Never block navigation | Yes. One background worker, newest request wins, 80 ms wait before starting | Same rule, 150 ms wait on misses ([SPEC](../../SPEC.md#performance-and-acceptance)) | Reimplement | none | M1.1 | See the M1.1 evidence row below | Tested (simulated source). Verified in tmux on Linux, see [PERFORMANCE](PERFORMANCE.md#m11-measured-on-linux) |
 | VP-03 | Short-clip fallback | Yes. A clip shorter than the seek time uses a quarter of its length, then the first frame | Same | Reimplement | ffmpeg | M1.2 | A 3 s clip shows a frame | Not started |
 | VP-04 | 3×3 contact sheet | Yes. Nine frames tiled, the single frame shows first | Same, as a panel view | Reimplement | ffmpeg | M3 | Nine distinct frames, correct aspect | Not started |
