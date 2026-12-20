@@ -49,7 +49,6 @@ use {
 
 /// How long a selection must rest before a job starts, so that scrolling
 /// through a folder starts nothing. Matches the specification.
-#[cfg_attr(not(feature = "dev-media-sim"), allow(dead_code))] // used by M1.2
 pub const SELECTION_DELAY: Duration = Duration::from_millis(150);
 
 type Outcome = Result<DynamicImage, String>;
@@ -130,9 +129,15 @@ impl MediaEngine {
             })),
         }
     }
-    /// The engine of this build: disabled, except in builds with the
-    /// development feature `dev-media-sim`, which fake a slow generator.
-    pub fn for_build() -> Self {
+    /// The engine of this build, or a disabled one when the user switched
+    /// media previews off. A build with the development feature
+    /// `dev-media-sim` uses a fake slow generator. Otherwise ffmpeg makes the
+    /// pictures, on Unix. Elsewhere there is no media preview (Windows is
+    /// deferred).
+    pub fn for_build(enabled: bool) -> Self {
+        if !enabled {
+            return Self::disabled();
+        }
         #[cfg(feature = "dev-media-sim")]
         {
             Self::new(
@@ -140,7 +145,14 @@ impl MediaEngine {
                 SELECTION_DELAY,
             )
         }
-        #[cfg(not(feature = "dev-media-sim"))]
+        #[cfg(all(not(feature = "dev-media-sim"), unix))]
+        {
+            Self::new(
+                Arc::new(super::frame::FfmpegSource::default()),
+                SELECTION_DELAY,
+            )
+        }
+        #[cfg(all(not(feature = "dev-media-sim"), not(unix)))]
         {
             Self::disabled()
         }

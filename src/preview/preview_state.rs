@@ -224,6 +224,9 @@ impl PreviewState {
     pub(crate) fn is_previewing_media(&self) -> bool {
         self.vis_preview().is_media()
     }
+    pub(crate) fn preview_mut(&mut self) -> &mut Preview {
+        &mut self.preview
+    }
 }
 
 impl PanelState for PreviewState {
@@ -298,7 +301,7 @@ impl PanelState for PreviewState {
         git_status: Option<LineGitStatus>,
         con: &AppContext,
     ) {
-        if self.preview.is_media() && self.preview_path() == path {
+        if self.preview.is_media() && self.preview_path() == path && self.preview.media_is_current() {
             // not started again: a refresh (the file watcher sends many)
             // would restart the job each time
             self.source_git_status = git_status;

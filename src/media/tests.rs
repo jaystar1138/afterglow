@@ -746,3 +746,68 @@ fn a_transformer_which_fails_leaves_the_video_to_the_media_preview() {
     assert_eq!(con.media.requests_made(), 1);
     assert_eq!(rig.started(), "a.mp4");
 }
+
+// ---------------------------------------------------------------- refresh and settings
+
+#[test]
+fn a_video_replaced_in_place_is_previewed_again_on_refresh() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let con = rig.con();
+    let f = files();
+    let mut state = new_state(&f.mp4, &con);
+    rig.woken();
+    state.preview_mut().media_view_mut().unwrap().poll();
+    assert_eq!(con.media.requests_made(), 1);
+    // unchanged: kept
+    state.set_selected(f.mp4.clone(), None, &con);
+    assert_eq!(con.media.requests_made(), 1);
+    // replaced by a file of another size
+    fs::write(&f.mp4, b"a different, longer video file").unwrap();
+    state.set_selected(f.mp4.clone(), None, &con);
+    assert_eq!(con.media.requests_made(), 2);
+    assert!(state.is_previewing_media());
+}
+
+#[test]
+fn a_failed_preview_is_tried_again_on_refresh() {
+    let mut rig = Rig::new(Duration::ZERO);
+    let con = rig.con();
+    let f = files();
+    let failing = f.mp4.with_file_name("fail_d.mp4");
+    fs::write(&failing, b"x").unwrap();
+    let mut state = new_state(&failing, &con);
+    rig.woken();
+    assert!(state.preview_mut().media_view_mut().unwrap().poll());
+    assert!(state.preview_mut().media_view_mut().unwrap().failure().is_some());
+    state.set_selected(failing.clone(), None, &con);
+    assert_eq!(con.media.requests_made(), 2);
+}
+
+#[test]
+fn a_preview_still_loading_is_kept_on_refresh() {
+    let mut rig = Rig::new(NEVER);
+    let con = rig.con();
+    let f = files();
+    let mut state = new_state(&f.mp4, &con);
+    fs::write(&f.mp4, b"changed while it waits").unwrap();
+    state.set_selected(f.mp4.clone(), None, &con);
+    assert_eq!(con.media.requests_made(), 1);
+}
+
+#[test]
+fn media_previews_can_be_switched_off_and_are_on_by_default() {
+    assert!(!MediaEngine::for_build(false).is_enabled());
+    #[cfg(unix)]
+    assert!(MediaEngine::for_build(true).is_enabled());
+}
+
+#[test]
+fn the_setting_is_read_from_the_configuration() {
+    use crate::conf::Conf;
+    let off: Conf = deser_hjson::from_str("media_previews: false").unwrap();
+    assert_eq!(off.media_previews, Some(false));
+    let dashed: Conf = deser_hjson::from_str("media-previews: true").unwrap();
+    assert_eq!(dashed.media_previews, Some(true));
+    let none: Conf = deser_hjson::from_str("{}").unwrap();
+    assert_eq!(none.media_previews, None);
+}

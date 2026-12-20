@@ -13,17 +13,15 @@
 //! - dropping a ticket cancels its job;
 //! - the interface is woken through the ordinary command sequence channel.
 //!
-//! Until a real generator exists (M1.2) the engine is disabled in normal
-//! builds, and no file is routed here.
+//! The generator of a normal build is ffmpeg (`frame`), on Unix. The engine
+//! is disabled when the user sets `media_previews: false`, and then no file
+//! is routed here.
 
 mod cancel;
-// used by `for_build` in the next step. Unix only: Windows is deferred.
 #[cfg(unix)]
-#[cfg_attr(not(test), allow(dead_code))]
 mod frame;
-// used by the ffmpeg source, which follows (M1.2). Unix only: Windows is deferred.
+// Unix only: Windows is deferred.
 #[cfg(unix)]
-#[cfg_attr(not(test), allow(dead_code))]
 mod process;
 mod view;
 mod worker;
@@ -54,6 +52,23 @@ use {
     },
     termimad::crossbeam::channel::Sender,
 };
+
+/// What identifies one version of a file: if either changes, a picture made
+/// earlier no longer shows the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceIdentity {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+/// The identity of the file now, or None when it can't be read
+pub fn identity_of(path: &Path) -> Option<SourceIdentity> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some(SourceIdentity {
+        len: meta.len(),
+        modified: meta.modified().ok(),
+    })
+}
 
 /// Why a picture could not be produced
 #[derive(Debug, Clone, PartialEq, Eq)]

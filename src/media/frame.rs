@@ -9,7 +9,7 @@
 
 use {
     super::{
-        CancelToken, MediaError, ThumbnailSource,
+        CancelToken, MediaError, ThumbnailSource, identity_of,
         process::{self, ProcessError},
     },
     image::{DynamicImage, ImageFormat},
@@ -182,11 +182,25 @@ impl ThumbnailSource for FfmpegSource {
             starts.push(Duration::ZERO);
         }
         let mut last = "no picture could be read from this file".to_string();
-        for at in starts {
-            match self.attempt(path, at, cancel, deadline) {
-                Ok(image) => return Ok(image),
-                Err(Attempt::Stop(e)) => return Err(e),
-                Err(Attempt::Retry(message)) => last = message,
+        // A file replaced while it is read gives a picture of neither version:
+        // read it again, once.
+        for _ in 0..2 {
+            let before = identity_of(path);
+            let mut picture = None;
+            for &at in &starts {
+                match self.attempt(path, at, cancel, deadline) {
+                    Ok(image) => {
+                        picture = Some(image);
+                        break;
+                    }
+                    Err(Attempt::Stop(e)) => return Err(e),
+                    Err(Attempt::Retry(message)) => last = message,
+                }
+            }
+            match picture {
+                Some(image) if identity_of(path) == before => return Ok(image),
+                Some(_) => last = "the file changed while it was read".to_string(),
+                None => break,
             }
         }
         Err(MediaError::Failed(last))
@@ -546,6 +560,80 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn a_file_replaced_while_it_is_read_is_read_again() {
+        if !have_ffmpeg() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let video = make_video(
+            dir.path(),
+            "v.mp4",
+            "1",
+            &["-c:v", "libx264", "-pix_fmt", "yuv420p"],
+        );
+        let png = dir.path().join("frame.png");
+        assert!(
+            Command::new("ffmpeg")
+                .args(["-y", "-v", "error", "-i"])
+                .arg(&video)
+                .args(["-frames:v", "1"])
+                .arg(&png)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let runs = dir.path().join("runs");
+        // the first run appends to the video while it "reads" it, the second doesn't
+        let body = format!(
+            "echo run >> {runs}\nif [ $(wc -l < {runs}) -eq 1 ]; then for a; do case $a in file:*) echo more >> \"${{a#file:}}\";; esac; done; fi\ncat {png}",
+            runs = runs.display(),
+            png = png.display()
+        );
+        let fake = fake_ffmpeg(dir.path(), &body);
+        let source = FfmpegSource::default().with_program(fake);
+        let image = generate(&source, &video, &CancelToken::new()).unwrap();
+        assert_eq!(image.width(), 320);
+        assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 2);
+    }
+
+    #[test]
+    fn a_file_which_keeps_changing_gives_a_message_after_two_reads() {
+        if !have_ffmpeg() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("v.mp4");
+        fs::write(&video, b"x").unwrap();
+        let png = dir.path().join("frame.png");
+        assert!(
+            Command::new("ffmpeg")
+                .args([
+                    "-y",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=64x64:rate=1:duration=1",
+                    "-frames:v",
+                    "1"
+                ])
+                .arg(&png)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let body = format!(
+            "for a; do case $a in file:*) echo more >> \"${{a#file:}}\";; esac; done\ncat {}",
+            png.display()
+        );
+        let fake = fake_ffmpeg(dir.path(), &body);
+        let source = FfmpegSource::default().with_program(fake);
+        let message = failure(generate(&source, &video, &CancelToken::new()));
+        assert_eq!(message, "the file changed while it was read");
     }
 
     #[test]

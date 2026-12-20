@@ -291,6 +291,21 @@ impl Preview {
             _ => Ok(()),
         }
     }
+    /// false when a media preview should be made again: the file changed, or
+    /// the preview failed a while ago. True for every other kind of preview.
+    pub fn media_is_current(&mut self) -> bool {
+        match self {
+            Self::Media(media) => media.is_current(),
+            _ => true,
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn media_view_mut(&mut self) -> Option<&mut MediaView> {
+        match self {
+            Self::Media(media) => Some(media),
+            _ => None,
+        }
+    }
     /// whether this is a media preview, loading, ready or failed
     pub fn is_media(&self) -> bool {
         matches!(self, Self::Media(_))

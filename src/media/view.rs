@@ -10,6 +10,8 @@ use {
         MediaTicket,
         TicketState,
         is_media_path,
+        SourceIdentity,
+        identity_of,
     },
     crate::{
         app::DisplayContext,
@@ -31,6 +33,10 @@ use {
             Path,
             PathBuf,
         },
+        time::{
+            Duration,
+            Instant,
+        },
     },
     termimad::{
         Area,
@@ -45,9 +51,28 @@ enum State {
     Failed(String),
 }
 
+/// How often a refresh may look at the file again. The file watcher can send
+/// many refreshes a second, and the look is a system call on the interface
+/// thread, which can be slow on a network mount. (No wait in tests.)
+const RECHECK: Duration = if cfg!(test) {
+    Duration::ZERO
+} else {
+    Duration::from_secs(1)
+};
+/// How long a failed preview waits before a refresh tries again. (No wait in tests.)
+const RETRY_FAILED: Duration = if cfg!(test) {
+    Duration::ZERO
+} else {
+    Duration::from_secs(10)
+};
+
 pub struct MediaView {
     path: PathBuf,
     state: State,
+    /// the file as it was when the preview was asked for
+    identity: Option<SourceIdentity>,
+    /// the last time the file was looked at, or the failure was seen
+    checked: Instant,
 }
 
 impl MediaView {
@@ -65,6 +90,8 @@ impl MediaView {
         Some(Self {
             path: path.to_path_buf(),
             state: State::Loading(ticket),
+            identity: identity_of(path),
+            checked: Instant::now(),
         })
     }
 
@@ -86,6 +113,27 @@ impl MediaView {
         };
         self.state = next; // drops the ticket
         true
+    }
+
+    /// Whether a refresh may keep this preview as it is. False when the file
+    /// was replaced or changed since the preview was asked for, and, after a
+    /// while, when the preview failed (the cause may be gone: ffmpeg installed,
+    /// a mount back). A preview still loading is kept: the job checks the file
+    /// itself.
+    pub fn is_current(&mut self) -> bool {
+        let waited = self.checked.elapsed();
+        match &self.state {
+            State::Loading(_) => true,
+            State::Failed(_) if waited >= RETRY_FAILED => false,
+            State::Failed(_) => true,
+            State::Ready(_) => {
+                if waited < RECHECK {
+                    return true;
+                }
+                self.checked = Instant::now();
+                identity_of(&self.path) == self.identity
+            }
+        }
     }
 
     pub fn is_loading(&self) -> bool {
