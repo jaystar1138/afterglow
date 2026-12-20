@@ -2,9 +2,9 @@
 
 For whoever continues, human or agent. Git and GitHub hold the state of branches and pull requests; this page does not repeat it.
 
-## Hybrid experiment
+## Preferred development path
 
-The [workspace prototype](../../crates/afterglow-media/README.md) runs the existing Afterglow thumbnail engine behind a separate Rust API. Next compare the prototype with the original build on identical generated fixtures in a real Linux terminal, including cancellation and slow storage. Keep FVM unchanged.
+Continue on the [hybrid workspace](../../crates/afterglow-media/README.md). Keep `e5169e60` as the original comparison build. Test both builds with identical fixtures, build profiles, ffmpeg versions and terminal settings. Record selection-to-display latency, cancellation time, remaining children and interface responsiveness on local and slow storage. Keep FVM unchanged.
 
 ## Start here
 
@@ -21,14 +21,8 @@ Read the [product specification](../../SPEC.md) (the master document) and track 
 - M0 is done. The foundation documents and the specification are merged.
 - **M1.1 is implemented** on `feature/m1-async-preview`: asynchronous preview infrastructure with a test-only slow source. Its pull request is a draft for the owner's review. Do not merge it without the owner. Evidence is in [PERFORMANCE](PERFORMANCE.md#m11-measured-on-linux).
 - The [reference review](REFERENCE-ARCHITECTURE.md) compared the design with Yazi, nnn and others. It recommends no change to M1.1. Its section on Codex's validation branches changes one M1.2 recommendation: do not rely on a keyframe-only seek, which can return nothing with exit status 0.
-- Before M1.2: Codex's `codex/preview-research` creates a file at the same path as `REFERENCE-ARCHITECTURE.md`. Agree a name and order for the two before either merges.
-- Same-path refresh limitation (M1.1 keeps a media preview by path only) is a required M1.2 task: see [ARCHITECTURE](ARCHITECTURE.md#m11-design).
-- Nothing past M1.1 is started. No ffmpeg, no mpv, no persistent cache, no media panel beyond one picture, no theme work, no executable rename.
-
-## Next task after M1.1 (proposed, not approved)
-
-**M1.2, real frame extraction.** Replace the fake source with ffmpeg behind the same generator trait: normal seek, then one retry from the start for short clips (decided by the [seek comparison](PERFORMANCE.md#m12-seek-comparison-linux)), check that the file has content, kill the process on cancel or timeout, and show a clear message when ffmpeg is missing or the file is damaged.
-Linux only: use a process group and kill the group on cancel and timeout. Windows is deferred. Do not copy FVM code before question 2 in [DECISIONS](DECISIONS.md#waiting-for-the-owner) is answered.
+- M1.2 includes real ffmpeg previews and worker-side identity checks. The hybrid build passed automated tests, including a headless short-clip and refresh check. Real terminal validation and matched performance measurements remain open.
+- Next follow [M1.3](ROADMAP.md#m13-initial-stability-validation) before deciding whether to retire the original build.
 
 ## Not verified yet
 

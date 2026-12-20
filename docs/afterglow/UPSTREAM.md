@@ -56,7 +56,7 @@ The fewer upstream lines we change, the easier every sync is. Changed by M1.1 (a
 | File | Change | Upstream commits in the last 6 months |
 |---|---|---|
 | `src/media/` | Preview routing, display, event-loop adapter and integration tests | 0 |
-| `crates/afterglow-media/` | Experimental library for thumbnail generation and scheduling | 0 |
+| `crates/afterglow-media/` | Workspace library for thumbnail generation and scheduling | 0 |
 | `Cargo.toml`, `Cargo.lock` | Local workspace dependency and forwarding of `dev-media-sim` | n/a |
 | `src/lib.rs` | Declare the module | 3 |
 | `tests/dam_held_event.rs` | New. Regression test for the `has_event` fix | 0 |

@@ -2,14 +2,11 @@
 
 One line per decision, newest first. To change one, add a new line that replaces it.
 
-## Experimental architecture
-
-The local hybrid experiment keeps the engine in an unpublished workspace crate. A single lockfile lets the frontend and library evolve together while keeping terminal dependencies out of the engine. Continue on the original branch to discard the experiment. A separate repository and FVM adoption remain undecided.
-
 ## Decided
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-20 | Prefer the hybrid Rust workspace. Broot owns the UI and file operations. The unpublished `afterglow-media` crate owns thumbnail processing. This updates the 2026-12-19 module layout. | Owner. Independent testing and extension with one lockfile. Keep the original build for comparison until hands-on and performance checks are complete. A separate repository and FVM adoption remain undecided. |
 | 2026-12-20 | Linux is the only supported development and acceptance platform until the Linux media workflow is complete. Inherited Broot Windows code stays untouched. Windows media work, compatibility guarantees and required Windows CI are deferred | Owner. Replaces the 2026-12-19 line on Windows compatibility |
 | 2026-12-20 | Broot keeps selection, staging, file-management safeguards, trash and disk usage. FVM's trash, undo and size view are out of scope | Owner |
 | 2026-12-20 | The first playback implementation starts mpv in its own window, as FVM does. The final playback model stays open (question 1 below) | Owner, as a starting point |

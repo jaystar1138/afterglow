@@ -1,6 +1,6 @@
-# Afterglow media prototype
+# Afterglow media engine
 
-Linux experiment based on Afterglow commit `e5169e60`. This library has no terminal, Broot or FVM dependency. It runs inside the caller's process. The application owns browsing, selection, actions, display and terminal restoration.
+Linux workspace library based on Afterglow commit `e5169e60`. This library has no terminal, Broot or FVM dependency. It runs inside the caller's process. The application owns browsing, selection, actions, display and terminal restoration.
 
 ## Using the library
 
@@ -8,7 +8,7 @@ Create one `MediaEngine` per selection stream. Use `MediaEngine::for_build(true)
 
 Register a short, thread-safe callback with `set_waker` to signal the event loop. Keep the newest ticket from `request` and poll it on redraw. Dropping the ticket cancels its work. With a known identity, `refresh` returns `Unchanged` or regenerates the picture. Call `shutdown` and `join` for bounded shutdown. A timed-out join does not guarantee exit of a process blocked on storage.
 
-## Extending the experiment
+## Extending the library
 
 - A second frontend can consume the public API directly. Keep terminal and widget types in the frontend.
 - For caching, test a source wrapper with a local cache keyed by file identity, path and frame settings. Keep storage calls off the event loop.
@@ -17,4 +17,4 @@ Register a short, thread-safe callback with `set_waker` to signal the event loop
 
 ## Verification
 
-From the workspace root inside the development container, run `cargo test --locked` and `cargo test --locked -p afterglow-media --test headless -- --ignored`. The latter requires ffmpeg with lavfi and libx264. It submits 99 invalid selections followed by one generated short red clip, checks the returned pixels, refreshes and shuts down. This does not exercise a real terminal or a network mount.
+From the workspace root inside the development container, run `cargo test --locked` and `cargo test --locked -p afterglow-media --test headless -- --ignored`. The latter uses the [shared synthetic fixtures](../../tests/media/README.md) to verify decoded colors, short-clip fallback, invalid inputs, rapid selection, refresh and shutdown. Terminal rendering and network behavior require separate checks.

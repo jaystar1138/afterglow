@@ -4,16 +4,11 @@ Reviewed 2026-12-18 and 2026-12-19 by reading the source: Broot at `6b2e5092`, a
 **Verified** means read in the code or run. **Decided** means the owner approved it. **Proposed** means a design nobody has built yet.
 FVM is a private repository. This page describes its behavior, not its code.
 
-## Local hybrid experiment
+## Preferred hybrid workspace
 
-On `experiment/shared-media-engine` the [unpublished workspace library](../../crates/afterglow-media/README.md) contains the worker, file checks, cancellation and ffmpeg backend previously in Afterglow. The preview adapter stays in Broot. The extraction criteria below apply before moving to a separate repository or adopting the library in a second application. FVM remains independent.
+Broot owns the terminal, browsing, selection, file operations and rendering. Its `src/media/` adapter routes preview requests and wakes the event loop. The [unpublished library](../../crates/afterglow-media/README.md) owns the worker, file checks, cancellation and ffmpeg backend. A single workspace lets both sides evolve together and keeps the library independently testable.
 
-## Summary
-
-Strategy 3 is **decided**: build media previews **directly into Broot's preview panel, from a separate `src/media/` module**, writing only the media logic that is needed.
-Broot owns the terminal and the event loop. FVM stays independent and private, and nothing of it is imported.
-Broot's configurable preview transformers are not enough: they freeze the interface while they work.
-A shared library can come later, if two programs really need it.
+FVM stays independent. The criteria below apply before sharing the library across applications or moving it into a separate repository.
 
 ## How Broot works today (verified)
 
@@ -21,7 +16,7 @@ A shared library can come later, if two programs really need it.
 `AppPanelsAndInputs::update_preview` in [app_panels.rs](../../src/app/app_panels.rs) calls `PreviewState::set_selected`, which builds a [`Preview`](../../src/preview/preview.rs): an enum of `Dir`, `Image`, `Text`, `Hex`, `Tty`, `Diff`, `ZeroLen` and `IoError`.
 The panel is also rebuilt by `refresh`, which runs on every `:refresh`, including the ones the file watcher sends.
 
-**Videos today.** `Preview::new` tries an image, then text, then falls back to hex. A video has no useful preview.
+**Video previews.** Automatic mode routes supported videos to the media adapter when enabled. Explicit modes and successful transformers take precedence.
 
 **Transformers block.** [`PreviewTransformer::transform`](../../src/preview/preview_transformer.rs) runs an external command with `process.spawn().and_then(|mut p| p.wait())`.
 It is called from `set_selected`, on the interface thread, with no timeout and no cancel. Results live in a `TempDir` and are lost on exit.
@@ -107,20 +102,20 @@ selection moves ─► PreviewState::set_selected ─► Preview::Media (state: 
  tx_seqs: empty sequence ─► Dam::next wakes ─► redraw ─► view polls its ticket ─► picture
 ```
 
-- **`src/media/`**: the worker, the generator and the cancel token know nothing about panels, keys or the terminal. They turn a path into a decoded picture, or an error, on a worker thread. Only `view.rs` is a UI adapter: it draws that result through Broot's display types.
+- **`crates/afterglow-media/src/`** contains the worker, generator and cancellation token. The terminal adapter stays in `src/media/view.rs`.
 - **One engine, one worker, one slot.** `AppContext` owns the engine, as it owns `preview_transformers`. A new request replaces the one in the slot and cancels it. At most one job runs and one waits. Nothing else is queued, so the queue cannot grow.
 - **Each request has its own result channel**, owned by the `Preview::Media` that asked for it. Replacing or dropping the preview drops the channel, which also cancels the job. A result can only reach the view that asked, so an old result cannot overwrite a newer selection. There is no shared "current request" to compare.
 - **Waiting for the delay happens on the worker.** If the slot changes during the 150 ms, nothing is started. Fast scrolling starts no work.
 - **Waking the interface.** When a job finishes, the worker sends the result, then sends an empty command sequence through the existing `tx_seqs` channel. `Dam::next` wakes, the loop redraws, and the view collects its result. No polling, no key press, no new internal command, no change to the main loop's structure. The wake is skipped when a sequence is already queued, as the watcher does.
 - **Drawing stays in the view.** `MediaView` shows a loading line, an error line, or the picture through Broot's own `ImageView`, built from the already decoded image so the interface thread never decodes.
-- **Shutdown.** `shutdown()` signals the worker and returns at once. Dropping the engine, which the application does on exit, then waits up to two seconds for the worker, so a running ffmpeg is killed and reaped before Broot ends. A job which ignores its cancellation costs those two seconds at exit, no more.
-- **Frames.** `src/media/frame.rs` runs ffmpeg once for one PNG frame on its standard output, so there is no output file to leave behind. The picture is accepted only after a clean exit and a successful decode on the worker, and a picture over 8192 pixels either way is refused. Past the seek time or on any failure, one more attempt starts from the beginning of the file inside the same deadline. A missing ffmpeg, a damaged file and a timeout each give their own panel message, and a cancelled job gives none. The seek is a normal one, chosen by the comparison in [PERFORMANCE](PERFORMANCE.md#m12-seek-comparison-linux).
-- **Child processes.** `src/media/process.rs` runs an external program in its own process group with a deadline, closed stdin and capped output. Cancellation, the deadline and a panic in the runner kill the whole group and reap the child. Unix only.
+- **Shutdown.** `shutdown()` signals the worker and returns at once. Dropping the engine, which the application does on exit, then waits up to two seconds for the worker, allowing cleanup to finish. A timeout does not guarantee that a child blocked on storage has exited.
+- **Frames.** `crates/afterglow-media/src/frame.rs` requests a PNG at 10 seconds and retries from the start on a recoverable failure within the same deadline. A damaged video can supply a usable picture even if ffmpeg exits unsuccessfully. The worker checks dimensions and decodes the PNG.
+- **Child processes.** `crates/afterglow-media/src/process.rs` runs an external program in its own process group with a deadline, closed stdin and capped output. Cancellation, the deadline and a panic in the runner kill the whole group and reap the child. Unix only.
 - **Failure.** A panic in the generator becomes an error result and the worker survives. Broot's panic hook runs before the panic is caught and restores the terminal, so it skips that step for a panic on the worker thread (found in review, reproduced in a pseudo-terminal with `dev-media-sim`: before the change the hook left the alternate screen, after it the interface stays). A dead worker disconnects the ticket's channel and wakes the interface, so the view shows the error without another key press.
-- **Routing.** In automatic mode, a path with a supported video extension goes to `Preview::Media`, unless a user transformer matched (it supplies an explicit mode) or the user chose a mode. Everything else is untouched. A `:refresh` on the same file keeps the running or finished media preview, so a busy directory under the file watcher cannot restart it forever.
-- **The generator is a seam, not a framework.** One small trait with one method. The production generator is `FfmpegSource` (Unix only). Media routing is on by default and off with `media_previews: false` in the configuration. Builds with the development feature `dev-media-sim` use a two-second fake instead, and tests use their own sources.
+- **Routing.** In automatic mode, a path with a supported video extension goes to `Preview::Media`, unless a user transformer matched (it supplies an explicit mode) or the user chose a mode. Everything else is untouched. A same-path refresh can reuse the current picture during a worker check.
+- **Sources.** `ThumbnailSource` provides generation and an optional identity check. The production generator is `FfmpegSource` (Unix only). Media routing is on by default and off with `media_previews: false` in the configuration. Builds with the development feature `dev-media-sim` use a two-second fake instead, and tests use their own sources.
 
-- **Known limitation: a refresh keeps the job by path only.** `PreviewState::set_selected` keeps a running or finished media preview when the path is the same, so the watcher's many refreshes do not restart it. It does not compare the file's size or modification time. If the selected video is replaced in place, the old picture stays until the selection moves. Rare, and harmless while the picture is simulated. **It must be fixed before the picture is real.** M1.2 should compare a file identity (size and modification time) on a refresh and restart the job if it changed, and M2 should use the same identity in the cache key. Tracked in [ROADMAP](ROADMAP.md#m12-real-video-thumbnail-generation) and [FVM-PARITY](FVM-PARITY.md) VP-10, and discussed in [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md) R9.
+- **Refresh.** The worker compares file size and modification time. A replacement preserving both values can go undetected.
 
 The change to `Dam::has_event` is **not** needed by this design. It is kept as a separate commit with its regression test, because the hazard is real and a pending-task design (M3 timeline work, for example) would need it.
 
@@ -135,4 +130,4 @@ Only when all of these are true:
 3. The same bug has had to be fixed in both places.
 4. License and publication are decided.
 
-Until then, two small copies cost less than one premature library.
+Until then, keep the library local to Afterglow.

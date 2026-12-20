@@ -115,14 +115,14 @@ The 0.4 second clip has no frame at 10 s in any mode, which is why the source re
 At 99.9 s all three were within 0.3 s, because a keyframe happened to be close.
 
 **What it says**
-- On ordinary files keyframe-only is about 60 ms faster and uses about a third of the CPU. It also gives the next keyframe, so the frame was up to a whole keyframe interval from the asked time.
+- Keyframe-only saved 62 ms on the regular 1080p H.264 sample and 52 ms on HEVC, using 29% and 21% of normal CPU time respectively. On VP9 it saved 21 ms and about 9% of CPU time. It also gives the next keyframe, so the frame was up to a whole keyframe interval from the asked time.
 - On sparse keyframes and on 4K it gave no picture at all in every run, so a retry costs the failed attempt plus the normal one: about 620 ms for the 4K file (178 plus 440), against 440 ms for normal alone.
 - `-noaccurate_seek` made no useful difference to latency here. It matches the keyframes-only results, and in the VP9 case it used more CPU.
 - Normal seek always produced a picture where one existed. Its worst case, 4K, is 440 ms, which with the 150 ms selection delay is about 590 ms and misses the 500 ms target on that input.
 
 **Decision.** The default is a normal seek, then one retry from the start. Keyframe-only is not used. The timeline in M3 needs the time to be right, and a thumbnail that sometimes comes from a different part of the video is a worse failure than 60 ms. If CPU use at idle browsing turns out to matter, keyframe-only is the lever, with the normal seek as the retry.
 
-**Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. The 4K input is the only one that misses the 500 ms target.
+**Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. Adding the 150 ms selection delay to median extraction time puts both sparse H.264 (528 ms) and 4K (590 ms) over 500 ms before rendering. No end-to-end display timings were collected here.
 
 ## Budgets (proposed)
 
