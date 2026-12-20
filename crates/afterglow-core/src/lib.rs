@@ -2,7 +2,7 @@
 //! The caller supplies time, a media engine and a conversion for ready frames.
 
 use afterglow_media::{
-    MediaEngine, MediaTicket, SourceIdentity, Thumbnail, TicketState, VideoMetadata,
+    MediaEngine, MediaError, MediaTicket, SourceIdentity, Thumbnail, TicketState, VideoMetadata,
 };
 use std::{
     path::{Path, PathBuf},
@@ -42,6 +42,8 @@ pub struct PreviewSession<T = Thumbnail> {
     with_metadata: bool,
     probing: Option<MediaTicket>,
     metadata: Option<VideoMetadata>,
+    /// the probe failed for the picture on screen: do not run it again for this version
+    probe_failed: bool,
     /// the version of the file the picture shows, when the worker knew it
     identity: Option<SourceIdentity>,
     /// the worker is checking, or making again, the picture on screen
@@ -112,6 +114,7 @@ impl<T> PreviewSession<T> {
             with_metadata,
             probing: None,
             metadata: None,
+            probe_failed: false,
             state: State::Loading(ticket),
             identity: None,
             refreshing: None,
@@ -150,7 +153,7 @@ impl<T> PreviewSession<T> {
                 TicketState::Pending => return false,
                 TicketState::Unchanged if self.is_ready() => {
                     let ticket = self.refreshing.take();
-                    if self.with_metadata && self.metadata.is_none() {
+                    if self.with_metadata && self.metadata.is_none() && !self.probe_failed {
                         self.probing = ticket;
                     }
                 }
@@ -167,6 +170,7 @@ impl<T> PreviewSession<T> {
                         _ => self.refreshing.take(),
                     };
                     self.metadata = None;
+                    self.probe_failed = false;
                     if self.with_metadata && self.identity.is_some() {
                         self.probing = ticket;
                     }
@@ -190,9 +194,13 @@ impl<T> PreviewSession<T> {
         }
         if let Some(result) = self.probing.as_ref().and_then(MediaTicket::poll_metadata) {
             self.probing = None;
-            if let Ok(facts) = result {
-                self.metadata = Some(facts);
-                changed = true;
+            match result {
+                Ok(facts) => {
+                    self.metadata = Some(facts);
+                    changed = true;
+                }
+                Err(MediaError::Failed(_)) => self.probe_failed = true,
+                Err(MediaError::Cancelled) => {}
             }
         }
         changed
@@ -256,6 +264,7 @@ impl<T> PreviewSession<T> {
     ) {
         self.probing = None;
         self.metadata = None;
+        self.probe_failed = false;
         self.state = State::Failed { message, at: now };
         self.refreshing = None;
     }
@@ -272,7 +281,7 @@ impl<T> PreviewSession<T> {
                 &self.path,
                 Some(known),
                 self.with_metadata,
-                self.metadata.is_some(),
+                self.metadata.is_some() || self.probe_failed,
             ),
             // the worker never said which version this is: make it again
             None => None,
@@ -289,6 +298,7 @@ impl<T> PreviewSession<T> {
     ) {
         self.probing = None;
         self.metadata = None;
+        self.probe_failed = false;
         match request(engine, &self.path, None, self.with_metadata, false) {
             Some(ticket) => {
                 self.state = State::Loading(ticket);

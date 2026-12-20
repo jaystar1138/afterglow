@@ -6,17 +6,46 @@
 //! requests.
 
 use {
-    super::{CancelToken, MediaError, SourceIdentity, Thumbnail, ThumbnailSource, VideoMetadata},
+    super::{
+        CancelToken,
+        MediaError,
+        SourceIdentity,
+        Thumbnail,
+        ThumbnailSource,
+        VideoMetadata,
+    },
     std::{
-        panic::{self, AssertUnwindSafe},
-        path::{Path, PathBuf},
+        panic::{
+            self,
+            AssertUnwindSafe,
+        },
+        path::{
+            Path,
+            PathBuf,
+        },
         sync::{
-            Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
-            atomic::{AtomicUsize, Ordering},
-            mpsc::{self, Receiver, SyncSender, TryRecvError},
+            Arc,
+            Condvar,
+            Mutex,
+            MutexGuard,
+            OnceLock,
+            PoisonError,
+            atomic::{
+                AtomicUsize,
+                Ordering,
+            },
+            mpsc::{
+                self,
+                Receiver,
+                SyncSender,
+                TryRecvError,
+            },
         },
         thread,
-        time::{Duration, Instant},
+        time::{
+            Duration,
+            Instant,
+        },
     },
 };
 
@@ -257,9 +286,7 @@ impl MediaEngine {
         };
         let cancel = CancelToken::new();
         let submitted = match known {
-            Some(_) => Instant::now()
-                .checked_sub(slot.delay)
-                .unwrap_or_else(Instant::now),
+            Some(_) => Instant::now().checked_sub(slot.delay).unwrap_or_else(Instant::now),
             None => Instant::now(),
         };
         slot.pending = Some(Job {
@@ -485,10 +512,7 @@ fn next_job(shared: &Shared) -> Option<Job> {
             return None;
         }
         let Some(job) = &slot.pending else {
-            slot = shared
-                .wake
-                .wait(slot)
-                .unwrap_or_else(PoisonError::into_inner);
+            slot = shared.wake.wait(slot).unwrap_or_else(PoisonError::into_inner);
             continue;
         };
         let ready_at = job.submitted + slot.delay;
