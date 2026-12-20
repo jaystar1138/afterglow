@@ -5,6 +5,7 @@ use {
     super::{
         CancelToken,
         MediaError,
+        Thumbnail,
         ThumbnailSource,
     },
     image::{
@@ -43,7 +44,7 @@ impl ThumbnailSource for SimulatedSource {
         &self,
         path: &Path,
         cancel: &CancelToken,
-    ) -> Result<DynamicImage, MediaError> {
+    ) -> Result<Thumbnail, MediaError> {
         if cancel.wait_timeout(self.latency) {
             return Err(MediaError::Cancelled);
         }
@@ -57,7 +58,7 @@ impl ThumbnailSource for SimulatedSource {
         if name.contains("broken") {
             return Err(MediaError::Failed("simulated failure".to_string()));
         }
-        Ok(picture(&name))
+        Ok(Thumbnail::new(picture(&name)))
     }
 }
 

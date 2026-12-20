@@ -291,12 +291,15 @@ impl Preview {
             _ => Ok(()),
         }
     }
-    /// false when a media preview should be made again: the file changed, or
-    /// the preview failed a while ago. True for every other kind of preview.
-    pub fn media_is_current(&mut self) -> bool {
-        match self {
-            Self::Media(media) => media.is_current(),
-            _ => true,
+    /// The same file is asked for again (a refresh). Only a media preview
+    /// does anything: the worker checks the file, and the picture on screen
+    /// stays until it knows more.
+    pub fn media_refresh(
+        &mut self,
+        con: &AppContext,
+    ) {
+        if let Self::Media(media) = self {
+            media.refresh(&con.media, std::time::Instant::now());
         }
     }
     #[cfg(test)]

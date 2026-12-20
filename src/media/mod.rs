@@ -22,6 +22,8 @@ mod cancel;
 mod frame;
 // Unix only: Windows is deferred.
 #[cfg(unix)]
+mod probe;
+#[cfg(unix)]
 mod process;
 mod view;
 mod worker;
@@ -37,9 +39,9 @@ pub use {
     view::MediaView,
     worker::{
         MediaEngine,
-        WORKER_THREAD_NAME,
         MediaTicket,
         TicketState,
+        WORKER_THREAD_NAME,
     },
 };
 
@@ -54,20 +56,36 @@ use {
 };
 
 /// What identifies one version of a file: if either changes, a picture made
-/// earlier no longer shows the file.
+/// earlier no longer shows the file. It is read on the worker, never on the
+/// interface thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceIdentity {
     len: u64,
     modified: Option<std::time::SystemTime>,
 }
 
-/// The identity of the file now, or None when it can't be read
-pub fn identity_of(path: &Path) -> Option<SourceIdentity> {
-    let meta = std::fs::metadata(path).ok()?;
-    Some(SourceIdentity {
-        len: meta.len(),
-        modified: meta.modified().ok(),
-    })
+impl SourceIdentity {
+    pub fn from_metadata(meta: &std::fs::Metadata) -> Self {
+        Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        }
+    }
+}
+
+/// A picture, and the version of the file it shows when that is known
+pub struct Thumbnail {
+    pub image: DynamicImage,
+    pub identity: Option<SourceIdentity>,
+}
+
+impl Thumbnail {
+    pub fn new(image: DynamicImage) -> Self {
+        Self {
+            image,
+            identity: None,
+        }
+    }
 }
 
 /// Why a picture could not be produced
@@ -100,7 +118,19 @@ pub trait ThumbnailSource: Send + Sync + 'static {
         &self,
         path: &Path,
         cancel: &CancelToken,
-    ) -> Result<DynamicImage, MediaError>;
+    ) -> Result<Thumbnail, MediaError>;
+
+    /// Whether the file still is the version `known`, for a refresh. Runs on
+    /// the worker, so it may look at the file. False when it can't tell, and
+    /// then the picture is made again.
+    fn unchanged(
+        &self,
+        _path: &Path,
+        _cancel: &CancelToken,
+        _known: &SourceIdentity,
+    ) -> bool {
+        false
+    }
 }
 
 /// File extensions routed to the media preview. M1.2 uses the same list.

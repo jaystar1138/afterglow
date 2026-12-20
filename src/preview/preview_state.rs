@@ -301,10 +301,12 @@ impl PanelState for PreviewState {
         git_status: Option<LineGitStatus>,
         con: &AppContext,
     ) {
-        if self.preview.is_media() && self.preview_path() == path && self.preview.media_is_current() {
-            // not started again: a refresh (the file watcher sends many)
-            // would restart the job each time
+        if self.preview.is_media() && self.preview_path() == path {
+            // Not started again. The view asks the worker whether the picture is
+            // still right, and the picture stays meanwhile: the file watcher
+            // sends many refreshes, and nothing here looks at the file.
             self.source_git_status = git_status;
+            self.preview.media_refresh(con);
             return;
         }
         let same_path = self.preview_path() == path;
