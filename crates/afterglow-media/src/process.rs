@@ -339,7 +339,7 @@ impl Owned {
     /// then reap it.
     fn end_group_and_reap(&mut self) -> io::Result<ExitStatus> {
         if let Err(e) = signal_group(self.pgid) {
-            warn!("can't signal the preview process group {}: {e}", self.pgid);
+            log::warn!("can't signal the preview process group {}: {e}", self.pgid);
         }
         let status = self.child().wait();
         self.child = None; // reaped: its pid may be reused
@@ -387,9 +387,9 @@ fn kill_group_and_reap(
 ) {
     if let Err(e) = signal_group(pgid) {
         // the group can't be signalled: at least stop the child itself
-        warn!("can't signal the preview process group {pgid}: {e}");
+        log::warn!("can't signal the preview process group {pgid}: {e}");
         if let Err(e) = child.kill() {
-            warn!("can't kill the preview process {pgid}: {e}");
+            log::warn!("can't kill the preview process {pgid}: {e}");
         }
     }
     let give_up = Instant::now() + REAP_LIMIT;
@@ -405,7 +405,7 @@ fn kill_group_and_reap(
     }
     // still not gone (stuck in the kernel?): keep the cleanup out of the worker,
     // and remember it, so that no more children are started meanwhile
-    warn!("a preview process didn't end after SIGKILL, reaping it in the background");
+    log::warn!("a preview process didn't end after SIGKILL, reaping it in the background");
     STUCK_CHILDREN.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || {
         let _ = child.wait();
@@ -826,7 +826,7 @@ mod ownership_tests {
 mod engine_tests {
     use {
         super::*,
-        crate::media::{MediaEngine, MediaError, Thumbnail, ThumbnailSource},
+        crate::{MediaEngine, MediaError, Thumbnail, ThumbnailSource},
         image::{DynamicImage, RgbImage},
         std::{fs, path::Path, sync::Arc},
     };

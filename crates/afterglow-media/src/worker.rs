@@ -214,7 +214,7 @@ impl MediaEngine {
         }
         if !slot.spawned {
             if let Err(e) = spawn_worker(shared) {
-                warn!("can't start the media worker: {e}");
+                log::warn!("can't start the media worker: {e}");
                 return None;
             }
             slot.spawned = true;
@@ -299,12 +299,12 @@ impl Drop for MediaEngine {
     fn drop(&mut self) {
         self.shutdown();
         if !self.join(EXIT_WAIT) {
-            warn!("the media worker was still busy at exit");
+            log::warn!("the media worker was still busy at exit");
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl MediaEngine {
     /// change the delay, and let the worker see it
     pub fn set_delay(
@@ -475,7 +475,7 @@ fn run_job(
             _ => shared.source.generate(&path, &cancel).map(Outcome::Picture),
         }))
         .unwrap_or_else(|_| {
-            warn!("the media generator panicked on {path:?}");
+            log::warn!("the media generator panicked on {path:?}");
             Err(MediaError::Failed(
                 "the preview generator crashed".to_string(),
             ))

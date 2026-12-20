@@ -2,6 +2,10 @@
 
 One line per decision, newest first. To change one, add a new line that replaces it.
 
+## Experimental architecture
+
+The local hybrid experiment keeps the engine in an unpublished workspace crate. A single lockfile lets the frontend and library evolve together while keeping terminal dependencies out of the engine. Continue on the original branch to discard the experiment. A separate repository and FVM adoption remain undecided.
+
 ## Decided
 
 | Date | Decision | Why |

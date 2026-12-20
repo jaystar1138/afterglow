@@ -4,6 +4,10 @@ Reviewed 2026-12-18 and 2026-12-19 by reading the source: Broot at `6b2e5092`, a
 **Verified** means read in the code or run. **Decided** means the owner approved it. **Proposed** means a design nobody has built yet.
 FVM is a private repository. This page describes its behavior, not its code.
 
+## Local hybrid experiment
+
+On `experiment/shared-media-engine` the [unpublished workspace library](../../crates/afterglow-media/README.md) contains the worker, file checks, cancellation and ffmpeg backend previously in Afterglow. The preview adapter stays in Broot. The extraction criteria below apply before moving to a separate repository or adopting the library in a second application. FVM remains independent.
+
 ## Summary
 
 Strategy 3 is **decided**: build media previews **directly into Broot's preview panel, from a separate `src/media/` module**, writing only the media logic that is needed.

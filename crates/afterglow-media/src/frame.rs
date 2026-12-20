@@ -59,7 +59,6 @@ impl Default for FfmpegSource {
 
 impl FfmpegSource {
     /// Use another program than the `ffmpeg` of the path
-    #[allow(dead_code)] // tests
     pub fn with_program(
         mut self,
         program: impl Into<OsString>,
@@ -67,7 +66,6 @@ impl FfmpegSource {
         self.program = program.into();
         self
     }
-    #[allow(dead_code)] // tests
     pub fn with_seek(
         mut self,
         seek: Duration,
@@ -75,7 +73,6 @@ impl FfmpegSource {
         self.seek = seek;
         self
     }
-    #[allow(dead_code)] // tests
     pub fn with_timeout(
         mut self,
         timeout: Duration,

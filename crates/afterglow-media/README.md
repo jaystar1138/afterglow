@@ -1,0 +1,20 @@
+# Afterglow media prototype
+
+Linux experiment based on Afterglow commit `e5169e60`. This library has no terminal, Broot or FVM dependency. It runs inside the caller's process. The application owns browsing, selection, actions, display and terminal restoration.
+
+## Using the library
+
+Create one `MediaEngine` per selection stream. Use `MediaEngine::for_build(true)` for the application defaults or inject a `ThumbnailSource` into `MediaEngine::new` with a selection delay. The default ffmpeg backend tries 10 seconds and then the start, accepting a usable decoded picture from a damaged file.
+
+Register a short, thread-safe callback with `set_waker` to signal the event loop. Keep the newest ticket from `request` and poll it on redraw. Dropping the ticket cancels its work. With a known identity, `refresh` returns `Unchanged` or regenerates the picture. Call `shutdown` and `join` for bounded shutdown. A timed-out join does not guarantee exit of a process blocked on storage.
+
+## Extending the experiment
+
+- A second frontend can consume the public API directly. Keep terminal and widget types in the frontend.
+- For caching, test a source wrapper with a local cache keyed by file identity, path and frame settings. Keep storage calls off the event loop.
+- Add per-request timestamps before timeline work. Keep metadata independent of picture delivery. Playback needs a separate lifecycle so changing selection cannot cancel an mpv window. Leave watched-state policy with the application until both clients agree on storage.
+- A read-only FVM review found dependencies on application settings, process handling and storage conventions. No FVM source was imported. Resolve licensing before any source transfer. Keep this crate local until a second client and matched performance measurements justify a separate repository.
+
+## Verification
+
+From the workspace root inside the development container, run `cargo test --locked` and `cargo test --locked -p afterglow-media --test headless -- --ignored`. The latter requires ffmpeg with lavfi and libx264. It submits 99 invalid selections followed by one generated short red clip, checks the returned pixels, refreshes and shuts down. This does not exercise a real terminal or a network mount.

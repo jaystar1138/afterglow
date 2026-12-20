@@ -162,10 +162,7 @@ impl ThumbnailSource for TestSource {
 }
 
 /// the version of every file the test source makes a picture of
-const SOME_FILE: SourceIdentity = SourceIdentity {
-    len: 1,
-    modified: None,
-};
+const SOME_FILE: SourceIdentity = SourceIdentity::new(1, None);
 
 struct Rig {
     engine: MediaEngine,

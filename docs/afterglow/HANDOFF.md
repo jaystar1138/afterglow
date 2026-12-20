@@ -2,6 +2,10 @@
 
 For whoever continues, human or agent. Git and GitHub hold the state of branches and pull requests; this page does not repeat it.
 
+## Hybrid experiment
+
+The [workspace prototype](../../crates/afterglow-media/README.md) runs the existing Afterglow thumbnail engine behind a separate Rust API. Next compare the prototype with the original build on identical generated fixtures in a real Linux terminal, including cancellation and slow storage. Keep FVM unchanged.
+
 ## Start here
 
 Check [repository management](REPOSITORY-MANAGEMENT.md) for branch ownership and review responsibilities.

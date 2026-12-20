@@ -14,7 +14,7 @@ use {
         io,
         path::Path,
         sync::{
-            Arc, OnceLock,
+            Arc,
             atomic::{AtomicUsize, Ordering},
             mpsc,
         },
@@ -48,7 +48,9 @@ impl Limiter {
 
 /// The limiter of the application. Tests which block helpers use their own, so
 /// that other tests never see an unresponsive storage.
+#[cfg(not(test))]
 fn global() -> &'static Arc<Limiter> {
+    use std::sync::OnceLock;
     static GLOBAL: OnceLock<Arc<Limiter>> = OnceLock::new();
     GLOBAL.get_or_init(|| Limiter::new(MAX_RUNNING))
 }
@@ -89,7 +91,18 @@ pub fn with_timeout<T: Send + 'static>(
     timeout: Duration,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ProbeError> {
-    with_limiter(global(), cancel, timeout, f)
+    #[cfg(not(test))]
+    return with_limiter(global(), cancel, timeout, f);
+
+    // Each unit test models a separate application. Parallel ffmpeg tests
+    // must not consume one another's four probe slots.
+    #[cfg(test)]
+    {
+        thread_local! {
+            static LIMIT: Arc<Limiter> = Limiter::new(MAX_RUNNING);
+        }
+        LIMIT.with(|limit| with_limiter(limit, cancel, timeout, f))
+    }
 }
 
 fn with_limiter<T: Send + 'static>(
@@ -108,8 +121,9 @@ fn with_limiter<T: Send + 'static>(
     thread::Builder::new()
         .name("media-probe".to_string())
         .spawn(move || {
-            let _running = running;
-            let _ = tx.send(f());
+            let value = f();
+            drop(running);
+            let _ = tx.send(value);
         })
         .map_err(ProbeError::Io)?;
     let deadline = Instant::now() + timeout;

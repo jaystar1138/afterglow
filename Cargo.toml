@@ -19,9 +19,18 @@ default = []
 clipboard = ["terminal-clipboard"]
 kitty-csi-check = [] # gates the optional Kitty CSI graphics query (xterm-query is now a base dependency)
 sixel = ["icy_sixel"] # warning: sixel requires rust 1.90
-dev-media-sim = [] # development only: shows a generated picture, after two seconds, for video files
+dev-media-sim = ["afterglow-media/dev-media-sim"] # development only: shows a generated picture, after two seconds, for video files
+
+[workspace]
+members = ["crates/afterglow-media"]
+default-members = [".", "crates/afterglow-media"]
+resolver = "2"
+
+[dev-dependencies]
+afterglow-media = { path = "crates/afterglow-media", features = ["test-support"] }
 
 [dependencies]
+afterglow-media = { path = "crates/afterglow-media" }
 base64 = "0.23"
 bet = "1.1"
 char_reader = "0.1"
