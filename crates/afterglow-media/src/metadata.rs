@@ -2,7 +2,7 @@
 //! Distributed under the MIT license in ../LICENSE-FVM.
 
 use crate::{
-    CancelToken, MediaError,
+    CancelToken, MediaError, VideoMetadata,
     process::{self, ProcessError},
 };
 use std::{
@@ -14,17 +14,6 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const OUTPUT_LIMIT: usize = 8192;
-
-/// First video stream and container facts. Unknown fields remain absent.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct VideoMetadata {
-    pub duration_seconds: Option<f64>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-    pub codec: Option<String>,
-    pub fps: Option<f64>,
-    pub size_bytes: Option<u64>,
-}
 
 fn rate(value: &str) -> Option<f64> {
     let (num, den) = value.split_once('/')?;

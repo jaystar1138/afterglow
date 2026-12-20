@@ -135,3 +135,21 @@ Only when all of these are true:
 4. License and publication are decided.
 
 Until then, keep the library local to Afterglow.
+
+## Selected-file metadata in the single worker
+
+A consumer that needs metadata selects with `PreviewSession::select_with_metadata`.
+Ordinary thumbnail requests (including today's picture-only panel) start no ffprobe.
+Submitting a second request from the view would cancel whatever is newest by then.
+Instead the worker publishes the picture first, then probes under the same request
+ID and cancellation token, without another debounce or queue entry. A separate
+one-result channel lets the session keep the ticket after converting the frame.
+Replacement, ticket drop and shutdown cancel both phases. Ignore buffered metadata
+after replacement. Check the picture's file identity before and after probing.
+A refresh takes priority. Keep completed facts for an unchanged file and resume
+an interrupted probe if needed. A new picture clears the previous facts.
+
+Keep a decodable frame even on decoder failure. A complete image can be validated
+by decoding it. A truncated numeric field can still parse as a plausible duration
+or size, so discard stdout on nonzero ffprobe exit. On success keep valid fields
+independently. Metadata errors never replace the picture or trigger a frame retry.

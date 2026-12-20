@@ -6,45 +6,17 @@
 //! requests.
 
 use {
-    super::{
-        CancelToken,
-        MediaError,
-        SourceIdentity,
-        Thumbnail,
-        ThumbnailSource,
-    },
+    super::{CancelToken, MediaError, SourceIdentity, Thumbnail, ThumbnailSource, VideoMetadata},
     std::{
-        panic::{
-            self,
-            AssertUnwindSafe,
-        },
-        path::{
-            Path,
-            PathBuf,
-        },
+        panic::{self, AssertUnwindSafe},
+        path::{Path, PathBuf},
         sync::{
-            Arc,
-            Condvar,
-            Mutex,
-            MutexGuard,
-            OnceLock,
-            PoisonError,
-            atomic::{
-                AtomicUsize,
-                Ordering,
-            },
-            mpsc::{
-                self,
-                Receiver,
-                SyncSender,
-                TryRecvError,
-            },
+            Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
+            atomic::{AtomicUsize, Ordering},
+            mpsc::{self, Receiver, SyncSender, TryRecvError},
         },
         thread,
-        time::{
-            Duration,
-            Instant,
-        },
+        time::{Duration, Instant},
     },
 };
 
@@ -65,6 +37,8 @@ enum Outcome {
 /// terminal the interface is still using.
 pub const WORKER_THREAD_NAME: &str = "media-worker";
 
+type Facts = Result<VideoMetadata, MediaError>;
+
 struct Job {
     id: u64,
     path: PathBuf,
@@ -73,6 +47,8 @@ struct Job {
     known: Option<SourceIdentity>,
     cancel: CancelToken,
     tx: SyncSender<Outcome>,
+    metadata: Option<SyncSender<Facts>>,
+    probe_unchanged: bool,
 }
 
 #[derive(Default)]
@@ -218,7 +194,7 @@ impl MediaEngine {
         &self,
         path: &Path,
     ) -> Option<MediaTicket> {
-        self.submit(path, None)
+        self.submit(path, None, false, false)
     }
     /// Ask whether the picture of `path` is still right, which the worker
     /// finds out by looking at the file, and make it again if it isn't.
@@ -230,12 +206,26 @@ impl MediaEngine {
         path: &Path,
         known: SourceIdentity,
     ) -> Option<MediaTicket> {
-        self.submit(path, Some(known))
+        self.submit(path, Some(known), false, false)
     }
+    /// Request a picture and then metadata. On refresh, supply the identity
+    /// of the displayed picture and whether it already has metadata.
+    #[cfg(unix)]
+    pub fn request_with_metadata(
+        &self,
+        path: &Path,
+        known: Option<SourceIdentity>,
+        have_metadata: bool,
+    ) -> Option<MediaTicket> {
+        self.submit(path, known, true, !have_metadata)
+    }
+
     fn submit(
         &self,
         path: &Path,
         known: Option<SourceIdentity>,
+        with_metadata: bool,
+        probe_unchanged: bool,
     ) -> Option<MediaTicket> {
         let shared = self.shared.as_ref()?;
         let mut slot = shared.lock();
@@ -259,9 +249,17 @@ impl MediaEngine {
         slot.next_id += 1;
         let id = slot.next_id;
         let (tx, rx) = mpsc::sync_channel(1);
+        let (metadata, facts) = if with_metadata {
+            let (tx, rx) = mpsc::sync_channel(1);
+            (Some(tx), Some(rx))
+        } else {
+            (None, None)
+        };
         let cancel = CancelToken::new();
         let submitted = match known {
-            Some(_) => Instant::now().checked_sub(slot.delay).unwrap_or_else(Instant::now),
+            Some(_) => Instant::now()
+                .checked_sub(slot.delay)
+                .unwrap_or_else(Instant::now),
             None => Instant::now(),
         };
         slot.pending = Some(Job {
@@ -271,6 +269,8 @@ impl MediaEngine {
             known,
             cancel: cancel.clone(),
             tx,
+            metadata,
+            probe_unchanged,
         });
         drop(slot);
         shared.requests_made.fetch_add(1, Ordering::Relaxed);
@@ -278,6 +278,7 @@ impl MediaEngine {
         Some(MediaTicket {
             id,
             rx,
+            facts,
             cancel,
             shared: Arc::clone(shared),
         })
@@ -380,6 +381,7 @@ pub enum TicketState {
 pub struct MediaTicket {
     id: u64,
     rx: Receiver<Outcome>,
+    facts: Option<Receiver<Facts>>,
     cancel: CancelToken,
     shared: Arc<Shared>,
 }
@@ -388,6 +390,21 @@ impl MediaTicket {
     pub fn id(&self) -> u64 {
         self.id
     }
+    /// Poll the optional second phase. Even a queued result becomes obsolete
+    /// when a newer request has taken the slot.
+    pub fn poll_metadata(&self) -> Option<Facts> {
+        let rx = self.facts.as_ref()?;
+        let result = rx.try_recv();
+        if self.shared.lock().next_id != self.id || self.cancel.is_cancelled() {
+            return Some(Err(MediaError::Cancelled));
+        }
+        match result {
+            Ok(result) => Some(result),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err(MediaError::Cancelled)),
+        }
+    }
+
     /// Take the result if it is there. Never blocks.
     pub fn poll(&self) -> TicketState {
         match self.rx.try_recv() {
@@ -455,6 +472,7 @@ impl Drop for ExitGuard {
 fn run(shared: &Shared) {
     while let Some(job) = next_job(shared) {
         run_job(shared, job);
+        shared.lock().running = None;
     }
 }
 
@@ -467,7 +485,10 @@ fn next_job(shared: &Shared) -> Option<Job> {
             return None;
         }
         let Some(job) = &slot.pending else {
-            slot = shared.wake.wait(slot).unwrap_or_else(PoisonError::into_inner);
+            slot = shared
+                .wake
+                .wait(slot)
+                .unwrap_or_else(PoisonError::into_inner);
             continue;
         };
         let ready_at = job.submitted + slot.delay;
@@ -511,7 +532,6 @@ fn run_job(
             ))
         })
     };
-    shared.lock().running = None;
     if cancel.is_cancelled() {
         return; // superseded or closed: nobody wants this result
     }
@@ -520,10 +540,37 @@ fn run_job(
         Err(MediaError::Failed(message)) => Outcome::Failed(message),
         Err(MediaError::Cancelled) => return,
     };
+    #[cfg(unix)]
+    let identity = match &message {
+        Outcome::Picture(frame) => frame.identity,
+        Outcome::Unchanged if job.probe_unchanged => known,
+        _ => None,
+    };
     // the view may be gone already, and the channel has room for one message
     if tx.try_send(message).is_ok() {
         if let Some(waker) = shared.waker.get() {
             waker();
+        }
+    }
+
+    #[cfg(unix)]
+    if let (Some(tx), Some(version)) = (job.metadata, identity) {
+        let current =
+            || !cancel.is_cancelled() && shared.source.unchanged(&path, &cancel, &version);
+        let result = panic::catch_unwind(AssertUnwindSafe(|| {
+            if current() {
+                let facts = super::read_metadata(&path, &cancel)?;
+                if current() {
+                    return Ok(facts);
+                }
+            }
+            Err(MediaError::Cancelled)
+        }))
+        .unwrap_or_else(|_| Err(MediaError::Failed("metadata worker crashed".into())));
+        if !cancel.is_cancelled() && tx.try_send(result).is_ok() {
+            if let Some(waker) = shared.waker.get() {
+                waker();
+            }
         }
     }
 }

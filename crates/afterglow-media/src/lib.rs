@@ -5,7 +5,7 @@ mod cancel;
 #[cfg(unix)]
 mod metadata;
 #[cfg(unix)]
-pub use metadata::{VideoMetadata, read_metadata};
+pub use metadata::read_metadata;
 #[cfg(unix)]
 mod frame;
 #[cfg(unix)]
@@ -30,6 +30,17 @@ use {
     image::DynamicImage,
     std::{fmt, path::Path},
 };
+
+/// First video stream and container facts. Unknown fields remain absent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VideoMetadata {
+    pub duration_seconds: Option<f64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub codec: Option<String>,
+    pub fps: Option<f64>,
+    pub size_bytes: Option<u64>,
+}
 
 /// What identifies one version of a file: if either changes, a picture made
 /// earlier no longer shows the file. It is read on the worker, never on the

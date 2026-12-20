@@ -16,9 +16,9 @@ Register a short, thread-safe callback with `set_waker` to signal the event loop
 
 ## Selected-file metadata
 
-On Linux, call `read_metadata(path, &cancel)` from a background worker for one selected file. This blocking API invokes ffprobe separately from thumbnail extraction. The caller owns cancellation and must discard obsolete results. No metadata requests are started automatically.
+On Linux, use `PreviewSession::select_with_metadata` in afterglow-core and poll as usual. Read `session.metadata()` when available. The engine delivers the picture first and probes only frames with a verifiable file identity. Ordinary picture requests never start ffprobe. The low-level `read_metadata` blocks and belongs on a worker.
 
-The result contains optional duration in seconds, container size in bytes, first video stream dimensions, codec and average frame rate. An unavailable field stays absent. Handle a failed probe independently so a thumbnail can still be shown. The runner uses a 15-second process deadline and caps retained output. A blocked system call can delay cleanup.
+Run `cargo test --locked -p afterglow-core --test metadata -- --include-ignored` for the PATH shim tests including the 15-second deadline.
 
 Adapted from FVM under the [MIT license](LICENSE-FVM). No FVM checkout or runtime dependency is required. To check the reader with generated media, run `cargo test --locked -p afterglow-media metadata:: -- --include-ignored` with ffmpeg, libx264 and ffprobe installed.
 
