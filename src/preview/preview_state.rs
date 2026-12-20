@@ -224,6 +224,9 @@ impl PreviewState {
     pub(crate) fn is_previewing_media(&self) -> bool {
         self.vis_preview().is_media()
     }
+    pub(crate) fn preview_mut(&mut self) -> &mut Preview {
+        &mut self.preview
+    }
 }
 
 impl PanelState for PreviewState {
@@ -299,9 +302,11 @@ impl PanelState for PreviewState {
         con: &AppContext,
     ) {
         if self.preview.is_media() && self.preview_path() == path {
-            // not started again: a refresh (the file watcher sends many)
-            // would restart the job each time
+            // Not started again. The view asks the worker whether the picture is
+            // still right, and the picture stays meanwhile: the file watcher
+            // sends many refreshes, and nothing here looks at the file.
             self.source_git_status = git_status;
+            self.preview.media_refresh(con);
             return;
         }
         let same_path = self.preview_path() == path;
