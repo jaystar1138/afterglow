@@ -9,9 +9,10 @@ use {
     super::{
         CancelToken,
         MediaError,
+        SourceIdentity,
+        Thumbnail,
         ThumbnailSource,
     },
-    image::DynamicImage,
     std::{
         panic::{
             self,
@@ -49,10 +50,15 @@ use {
 
 /// How long a selection must rest before a job starts, so that scrolling
 /// through a folder starts nothing. Matches the specification.
-#[cfg_attr(not(feature = "dev-media-sim"), allow(dead_code))] // used by M1.2
 pub const SELECTION_DELAY: Duration = Duration::from_millis(150);
 
-type Outcome = Result<DynamicImage, String>;
+/// What a job gives back
+enum Outcome {
+    Picture(Thumbnail),
+    /// the refresh found the file as it was: the picture shown is still right
+    Unchanged,
+    Failed(String),
+}
 
 /// The name of the worker thread. Broot's panic hook reads it: a panic on this
 /// thread is caught and costs one preview, so it must not tear down the
@@ -63,6 +69,8 @@ struct Job {
     id: u64,
     path: PathBuf,
     submitted: Instant,
+    /// the version of the file shown now, for a refresh
+    known: Option<SourceIdentity>,
     cancel: CancelToken,
     tx: SyncSender<Outcome>,
 }
@@ -130,9 +138,15 @@ impl MediaEngine {
             })),
         }
     }
-    /// The engine of this build: disabled, except in builds with the
-    /// development feature `dev-media-sim`, which fake a slow generator.
-    pub fn for_build() -> Self {
+    /// The engine of this build, or a disabled one when the user switched
+    /// media previews off. A build with the development feature
+    /// `dev-media-sim` uses a fake slow generator. Otherwise ffmpeg makes the
+    /// pictures, on Unix. Elsewhere there is no media preview (Windows is
+    /// deferred).
+    pub fn for_build(enabled: bool) -> Self {
+        if !enabled {
+            return Self::disabled();
+        }
         #[cfg(feature = "dev-media-sim")]
         {
             Self::new(
@@ -140,7 +154,14 @@ impl MediaEngine {
                 SELECTION_DELAY,
             )
         }
-        #[cfg(not(feature = "dev-media-sim"))]
+        #[cfg(all(not(feature = "dev-media-sim"), unix))]
+        {
+            Self::new(
+                Arc::new(super::frame::FfmpegSource::default()),
+                SELECTION_DELAY,
+            )
+        }
+        #[cfg(all(not(feature = "dev-media-sim"), not(unix)))]
         {
             Self::disabled()
         }
@@ -167,6 +188,25 @@ impl MediaEngine {
         &self,
         path: &Path,
     ) -> Option<MediaTicket> {
+        self.submit(path, None)
+    }
+    /// Ask whether the picture of `path` is still right, which the worker
+    /// finds out by looking at the file, and make it again if it isn't.
+    /// The answer comes through the ticket like any other. Replaces any
+    /// previous request, as `request` does, and doesn't wait for the
+    /// selection to rest: it starts no process.
+    pub fn refresh(
+        &self,
+        path: &Path,
+        known: SourceIdentity,
+    ) -> Option<MediaTicket> {
+        self.submit(path, Some(known))
+    }
+    fn submit(
+        &self,
+        path: &Path,
+        known: Option<SourceIdentity>,
+    ) -> Option<MediaTicket> {
         let shared = self.shared.as_ref()?;
         let mut slot = shared.lock();
         if slot.closed {
@@ -190,10 +230,15 @@ impl MediaEngine {
         let id = slot.next_id;
         let (tx, rx) = mpsc::sync_channel(1);
         let cancel = CancelToken::new();
+        let submitted = match known {
+            Some(_) => Instant::now().checked_sub(slot.delay).unwrap_or_else(Instant::now),
+            None => Instant::now(),
+        };
         slot.pending = Some(Job {
             id,
             path: path.to_path_buf(),
-            submitted: Instant::now(),
+            submitted,
+            known,
             cancel: cancel.clone(),
             tx,
         });
@@ -292,7 +337,9 @@ impl MediaEngine {
 /// What a ticket knows about its request
 pub enum TicketState {
     Pending,
-    Ready(DynamicImage),
+    Ready(Thumbnail),
+    /// a refresh: the file is as it was
+    Unchanged,
     Failed(String),
 }
 
@@ -314,8 +361,9 @@ impl MediaTicket {
     /// Take the result if it is there. Never blocks.
     pub fn poll(&self) -> TicketState {
         match self.rx.try_recv() {
-            Ok(Ok(image)) => TicketState::Ready(image),
-            Ok(Err(message)) => TicketState::Failed(message),
+            Ok(Outcome::Picture(thumbnail)) => TicketState::Ready(thumbnail),
+            Ok(Outcome::Unchanged) => TicketState::Unchanged,
+            Ok(Outcome::Failed(message)) => TicketState::Failed(message),
             Err(TryRecvError::Empty) => TicketState::Pending,
             // the worker ended, or the job was dropped without a result
             Err(TryRecvError::Disconnected) => {
@@ -413,26 +461,33 @@ fn run_job(
     job: Job,
 ) {
     let Job {
-        path, cancel, tx, ..
+        path,
+        known,
+        cancel,
+        tx,
+        ..
     } = job;
     let outcome = if cancel.is_cancelled() {
         Err(MediaError::Cancelled)
     } else {
-        panic::catch_unwind(AssertUnwindSafe(|| shared.source.generate(&path, &cancel)))
-            .unwrap_or_else(|_| {
-                warn!("the media generator panicked on {path:?}");
-                Err(MediaError::Failed(
-                    "the preview generator crashed".to_string(),
-                ))
-            })
+        panic::catch_unwind(AssertUnwindSafe(|| match &known {
+            Some(known) if shared.source.unchanged(&path, &cancel, known) => Ok(Outcome::Unchanged),
+            _ => shared.source.generate(&path, &cancel).map(Outcome::Picture),
+        }))
+        .unwrap_or_else(|_| {
+            warn!("the media generator panicked on {path:?}");
+            Err(MediaError::Failed(
+                "the preview generator crashed".to_string(),
+            ))
+        })
     };
     shared.lock().running = None;
     if cancel.is_cancelled() {
         return; // superseded or closed: nobody wants this result
     }
     let message = match outcome {
-        Ok(image) => Ok(image),
-        Err(MediaError::Failed(message)) => Err(message),
+        Ok(outcome) => outcome,
+        Err(MediaError::Failed(message)) => Outcome::Failed(message),
         Err(MediaError::Cancelled) => return,
     };
     // the view may be gone already, and the channel has room for one message

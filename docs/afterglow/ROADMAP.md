@@ -8,8 +8,8 @@ Order of work: **prove the media core, then stabilize it, then make it beautiful
 |---|---|---|
 | M0 | Foundation and architecture | Done |
 | M1.1 | Asynchronous preview infrastructure | Implemented, draft PR awaiting review |
-| M1.2 | Real video thumbnails | Not started |
-| M1.3 | Initial stability validation | Not started |
+| M1.2 | Real video thumbnails | Implemented in draft PRs #8 to #11 and a follow-up, awaiting review |
+| M1.3 | Initial stability validation | Linux checks with generated clips run, see [PERFORMANCE](PERFORMANCE.md#m12-and-m13-checks-on-linux). Real terminals and rclone not done |
 | M2 | Media processing and caching | Not started |
 | M3 | Functional media panel | Not started |
 | M4 | Playback integration | Not started |
@@ -42,7 +42,8 @@ Design and decisions: [ARCHITECTURE](ARCHITECTURE.md#m11-design), [DECISIONS](DE
 - Process cancellation and timeouts, Linux only for now.
 - Corrupt, unsupported and missing-tool handling with a message in the panel.
 - Own every ffmpeg child: process group on Unix, a deadline, kill and reap on cancel, timeout and quit. Accept a picture only if it decodes. A successful exit can leave zero bytes, so retry once from the start of the file within the same deadline ([review](REFERENCE-ARCHITECTURE.md#review-of-codexs-validation-branches)).
-- Restart a media preview on a refresh when the file's size or modification time changed. M1.1 compares the path only ([limitation](ARCHITECTURE.md#m11-design)).
+- Notice a changed file on a refresh without touching the file on the interface thread: the worker reads the file's size and modification time with a time limit and compares them ([design](ARCHITECTURE.md#m12-design)).
+- Show a whole frame from a damaged video when it decodes. Default seek 10 s, then one retry from zero.
 
 ### M1.3: Initial stability validation
 

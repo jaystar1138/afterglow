@@ -227,6 +227,11 @@ content_search_max_file_size: 10MB
 lines_before_match_in_preview: 1
 lines_after_match_in_preview: 1
 
+# Afterglow: show a picture of MP4, MKV, AVI and WebM videos in the
+# preview panel. It needs ffmpeg. Set to false to preview videos as before.
+#
+# media_previews: false
+
 ###############################################################
 # transformations before preview
 #

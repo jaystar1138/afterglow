@@ -318,7 +318,7 @@ impl AppContext {
             lines_before_match_in_preview: config.lines_before_match_in_preview.unwrap_or(0),
             lines_around_diff_hunks: config.lines_around_diff_hunks.unwrap_or(3),
             preview_transformers,
-            media: MediaEngine::for_build(),
+            media: MediaEngine::for_build(config.media_previews.unwrap_or(true)),
             layout_instructions,
             server_name,
         })
