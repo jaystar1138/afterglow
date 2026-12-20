@@ -17,6 +17,10 @@
 //! builds, and no file is routed here.
 
 mod cancel;
+// used by `for_build` in the next step. Unix only: Windows is deferred.
+#[cfg(unix)]
+#[cfg_attr(not(test), allow(dead_code))]
+mod frame;
 // used by the ffmpeg source, which follows (M1.2). Unix only: Windows is deferred.
 #[cfg(unix)]
 #[cfg_attr(not(test), allow(dead_code))]
