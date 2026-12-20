@@ -17,6 +17,10 @@
 //! builds, and no file is routed here.
 
 mod cancel;
+// used by the ffmpeg source, which follows (M1.2). Unix only: Windows is deferred.
+#[cfg(unix)]
+#[cfg_attr(not(test), allow(dead_code))]
+mod process;
 mod view;
 mod worker;
 

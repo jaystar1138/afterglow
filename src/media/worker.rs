@@ -224,15 +224,9 @@ impl MediaEngine {
     }
 }
 
-impl Drop for MediaEngine {
-    fn drop(&mut self) {
-        self.shutdown();
-    }
-}
-
-#[cfg(test)]
 impl MediaEngine {
-    /// wait until the worker thread has ended, returns false on timeout
+    /// Wait until the worker thread has ended, or `timeout`. False on timeout.
+    /// True when no worker was ever started.
     pub fn join(
         &self,
         timeout: Duration,
@@ -249,6 +243,24 @@ impl MediaEngine {
             ),
         }
     }
+}
+
+/// How long dropping the engine waits for the worker to clean up: a child
+/// process is killed and reaped before the application exits. A job which
+/// ignores its cancellation costs this much at exit, no more.
+const EXIT_WAIT: Duration = Duration::from_secs(2);
+
+impl Drop for MediaEngine {
+    fn drop(&mut self) {
+        self.shutdown();
+        if !self.join(EXIT_WAIT) {
+            warn!("the media worker was still busy at exit");
+        }
+    }
+}
+
+#[cfg(test)]
+impl MediaEngine {
     /// change the delay, and let the worker see it
     pub fn set_delay(
         &self,
