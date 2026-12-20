@@ -8,7 +8,7 @@ Order of work: **prove the media core, then stabilize it, then make it beautiful
 |---|---|---|
 | M0 | Foundation and architecture | Done |
 | M1.1 | Asynchronous preview infrastructure | Implemented, draft PR awaiting review |
-| M1.2 | Real video thumbnails | Implemented in draft PRs #8 to #11 and a follow-up, awaiting review |
+| M1.2 | Real video thumbnails | Implemented in draft PRs #8 to #11 and, as a hybrid workspace, locally. Under review |
 | M1.3 | Initial stability validation | Linux checks with generated clips run, see [PERFORMANCE](PERFORMANCE.md#m12-and-m13-checks-on-linux). Real terminals and rclone not done |
 | M2 | Media processing and caching | Not started |
 | M3 | Functional media panel | Not started |
@@ -47,6 +47,8 @@ Design and decisions: [ARCHITECTURE](ARCHITECTURE.md#m11-design), [DECISIONS](DE
 
 ### M1.3: Initial stability validation
 
+Use the [same generated fixtures](../../tests/media/README.md) for the library and terminal checks.
+
 - Rapid navigation through 100 videos, with no leftover processes.
 - Linux only. Windows is deferred until the Linux media workflow is complete.
 - Local and network storage.
@@ -64,7 +66,7 @@ Done when all of these are true:
 ## M2: Media processing and caching
 
 Persistent thumbnail cache keyed by path, size, modification time, seek position and size (the same file identity as the M1.2 refresh check), checked on the worker before the 150 ms wait, with atomic writes, metadata extraction, cache invalidation and size limit, background job management, remote storage rules, gentle prefetch on local disks.
-Decide here whether a shared media library is justified, using the test in [ARCHITECTURE](ARCHITECTURE.md#when-to-extract-a-shared-library).
+Extend the workspace crate. Revisit adoption by a second application using the criteria in [ARCHITECTURE](ARCHITECTURE.md#when-to-extract-a-shared-library).
 
 ## M3: Functional media panel
 

@@ -55,8 +55,10 @@ The fewer upstream lines we change, the easier every sync is. Changed by M1.1 (a
 
 | File | Change | Upstream commits in the last 6 months |
 |---|---|---|
-| `src/media/` | New folder, all the real logic | 0 |
-| `Cargo.toml` | One optional feature, `dev-media-sim` | n/a |
+| `src/media/` | Preview routing, display, event-loop adapter and integration tests | 0 |
+| `crates/afterglow-core/` | Frontend-independent preview sessions and commands | 0 |
+| `crates/afterglow-media/` | Workspace library for thumbnail generation and scheduling | 0 |
+| `Cargo.toml`, `Cargo.lock` | Local workspace dependency and forwarding of `dev-media-sim` | n/a |
 | `src/lib.rs` | Declare the module | 3 |
 | `tests/dam_held_event.rs` | New. Regression test for the `has_event` fix | 0 |
 | `src/task_sync.rs` | `has_event` also checks the held event (separate commit, not needed by the M1.1 design) | 1 |

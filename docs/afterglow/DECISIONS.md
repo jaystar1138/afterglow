@@ -6,10 +6,11 @@ One line per decision, newest first. To change one, add a new line that replaces
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-20 | Prefer the hybrid Rust workspace. Broot owns the UI and file operations. The unpublished `afterglow-media` crate owns thumbnail processing. This updates the 2026-12-19 module layout. | Owner. Independent testing and extension with one lockfile. Keep the original build for comparison until hands-on and performance checks are complete. A separate repository and FVM adoption remain undecided. |
 | 2026-12-20 | A frame from a damaged video is shown when it decodes as a whole picture, even if ffmpeg ends with an error. A partly written picture is refused | Owner. Implemented in M1.2 |
 | 2026-12-20 | The default thumbnail time is 10 s, with one retry from zero for clips without a frame there. A normal seek, not keyframe-only | Owner for 10 s and the retry. The seek follows the [comparison](PERFORMANCE.md#m12-seek-comparison-linux) |
 | 2026-12-20 | The interface thread never looks at a media file, not even for its size or time. The worker reads them with a time limit, and a refresh asks the worker whether the picture is still right. After too many blocked reads the storage is called unresponsive | Review of M1.2 by Codex. A `stat` on a dead mount cannot be interrupted |
-| 2026-12-20 | A failed media preview is tried again on a refresh only after 10 s | Review of M1.2 by Codex: a refresh storm must not start ffmpeg again and again |
+| 2026-12-20 | A failed media preview is tried again on a refresh only after 10 s. A change inside that window is remembered and applied when it ends (found in the hybrid review: it was dropped before) | Review of M1.2 by Codex: a refresh storm must not start ffmpeg again and again |
 | 2026-12-20 | Linux is the only supported development and acceptance platform until the Linux media workflow is complete. Inherited Broot Windows code stays untouched. Windows media work, compatibility guarantees and required Windows CI are deferred | Owner. Replaces the 2026-12-19 line on Windows compatibility |
 | 2026-12-20 | Broot keeps selection, staging, file-management safeguards, trash and disk usage. FVM's trash, undo and size view are out of scope | Owner |
 | 2026-12-20 | The first playback implementation starts mpv in its own window, as FVM does. The final playback model stays open (question 1 below) | Owner, as a starting point |

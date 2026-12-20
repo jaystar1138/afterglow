@@ -39,23 +39,14 @@ Windows is deferred until the Linux media workflow is complete. Broot's own Wind
 - **FVM has no license file.** Its owner must license any code that is brought into this MIT repository ([DECISIONS](DECISIONS.md#waiting-for-the-owner)).
 - ffmpeg, ffprobe and mpv are separate programs that users install. They are not bundled.
 
-## The module
+## Workspace layout
 
-```text
-src/media/
-  mod.rs       MediaEngine, MediaTicket, the generator trait, the media file test
-  worker.rs    one thread, one slot, newest request wins, delay, cancel, shutdown
-  view.rs      what Preview::Media draws, using Broot's ImageView
-  sim.rs       the two-second fake source (tests and the dev-media-sim feature only)
-```
+- `src/media/` connects Broot events and renders through Broot.
+- `crates/afterglow-core/` owns preview selection, refresh, retry and session state. Its [headless tests](../../crates/afterglow-core/tests/session.rs) exercise the same commands without terminal dependencies.
+- `crates/afterglow-media/src/` contains the public API, worker, cancellation, storage probes, process management and ffmpeg extraction. The simulated source is available for development and tests.
+- `tests/media/` generates common fixtures for the headless library test and manual terminal checks.
 
-M1.1 builds exactly these. Files are added when a milestone needs them, not before:
-
-```text
-  process.rs   run ffmpeg with cancel, timeout and kill          (M1.2)
-  frame.rs     ffmpeg arguments, and fallbacks for short clips   (M1.2)
-  cache.rs     file names, atomic writes, size limit             (M2)
-```
+M2 proposes caching inside the library.
 
 Behavior worth keeping from FVM, because it was learned from real defects:
 

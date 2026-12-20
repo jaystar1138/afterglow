@@ -179,6 +179,36 @@ impl MediaEngine {
             let _ = shared.waker.set(Box::new(waker));
         }
     }
+    /// Call the waker once, `delay` from now, on a short-lived thread. For a
+    /// caller which has decided to act at a later time (a retry which is not yet
+    /// allowed) and has no timer of its own: the event loop wakes, redraws, and
+    /// the caller sees that the time has come. Does nothing when the engine is
+    /// disabled, and nothing happens at the end of the delay when it is closed
+    /// or has no waker. A caller which no longer cares gets a harmless redraw.
+    pub fn wake_after(
+        &self,
+        delay: Duration,
+    ) {
+        let Some(shared) = &self.shared else {
+            return;
+        };
+        let shared = Arc::clone(shared);
+        let spawned = thread::Builder::new()
+            .name("media-wake".to_string())
+            .spawn(move || {
+                thread::sleep(delay);
+                if shared.lock().closed {
+                    return;
+                }
+                if let Some(waker) = shared.waker.get() {
+                    let _ = panic::catch_unwind(AssertUnwindSafe(waker));
+                }
+            });
+        if let Err(e) = spawned {
+            log::warn!("can't schedule a media wake-up: {e}");
+        }
+    }
+
     /// Ask for a picture of `path`, replacing any previous request.
     ///
     /// Returns None when the engine is disabled or closed, or when the worker
@@ -214,7 +244,7 @@ impl MediaEngine {
         }
         if !slot.spawned {
             if let Err(e) = spawn_worker(shared) {
-                warn!("can't start the media worker: {e}");
+                log::warn!("can't start the media worker: {e}");
                 return None;
             }
             slot.spawned = true;
@@ -299,12 +329,12 @@ impl Drop for MediaEngine {
     fn drop(&mut self) {
         self.shutdown();
         if !self.join(EXIT_WAIT) {
-            warn!("the media worker was still busy at exit");
+            log::warn!("the media worker was still busy at exit");
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl MediaEngine {
     /// change the delay, and let the worker see it
     pub fn set_delay(
@@ -475,7 +505,7 @@ fn run_job(
             _ => shared.source.generate(&path, &cancel).map(Outcome::Picture),
         }))
         .unwrap_or_else(|_| {
-            warn!("the media generator panicked on {path:?}");
+            log::warn!("the media generator panicked on {path:?}");
             Err(MediaError::Failed(
                 "the preview generator crashed".to_string(),
             ))

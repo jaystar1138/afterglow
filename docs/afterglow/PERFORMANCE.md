@@ -120,15 +120,15 @@ At 99.9 s all three were within 0.3 s, because a keyframe happened to be close.
 - `-noaccurate_seek` made no useful difference to latency here. It matches the keyframes-only results, and in the VP9 case it used more CPU.
 - Normal seek always produced a picture where one existed. Its worst case, 4K, is 440 ms, which with the 150 ms selection delay is about 590 ms and misses the 500 ms target on that input.
 
-**Rerun.** The sparse-keyframe H.264 file, the ordinary-keyframe H.264 file and the 4K file again with the normal seek only: 15 runs each after a warm-up, medians with the range. Sparse: 394 ms (377 to 424), 15/15 valid. Ordinary keyframes: 179 ms (162 to 213), 15/15. 4K: 455 ms (428 to 517), 15/15. A figure of 528 ms for the sparse file was reported in review. It is not in this page and I could not find where it came from or reproduce it: no run here was above 424 ms. A cold file cache or a busy machine would raise it, and neither was tested.
+**Rerun.** The sparse-keyframe H.264 file, the ordinary-keyframe H.264 file and the 4K file again with the normal seek only: 15 runs each after a warm-up, medians with the range. Sparse: 394 ms (377 to 424), 15/15 valid. Ordinary keyframes: 179 ms (162 to 213), 15/15. 4K: 455 ms (428 to 517), 15/15. The 528 ms for the sparse file in the paragraph below is not an extraction time. It is the first run's median of 378 ms plus the 150 ms selection delay. Earlier I wrote that it was not on this page and could not be found: that was wrong. The rerun median of 394 ms gives 544 ms with the delay, and 4K gives 455 plus 150, which is 605 ms. Both are over the 500 ms target before rendering. A cold file cache or a busy machine would raise them, and neither was tested.
 
 **Decision.** The default is a normal seek, then one retry from the start. Keyframe-only is not used. The timeline in M3 needs the time to be right, and a thumbnail that sometimes comes from a different part of the video is a worse failure than 60 ms. If CPU use at idle browsing turns out to matter, keyframe-only is the lever, with the normal seek as the retry.
 
-**Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. The 4K input is the only one that misses the 500 ms target.
+**Limits of this test.** Generated test pictures, not real footage. One machine and one ffmpeg version. A warm file cache, so no disk or network reads. Default decoder threads: the earlier note that one thread trades latency for CPU still applies. The 4K and sparse failures were observed, not diagnosed, and might depend on the encoder settings of these files. HEVC and VP9 were tested at 1080p only. Nothing was run over an rclone mount. Adding the 150 ms selection delay to the first-run medians gave 528 ms for sparse H.264 (378 plus 150) and 590 ms for 4K (440 plus 150). With the rerun medians it is 544 and 605 ms. Both are over 500 ms before rendering. No end-to-end display timings were collected here.
 
 ## M1.2 and M1.3 checks on Linux
 
-Measured 2026-12-20 in the `afterglow-dev` container, release build, ffmpeg 7.1.6, no terminal attached. A local script drives the program through a pseudo-terminal that answers the terminal's queries, and reads the picture from the colours of the half-block cells. It is not in the repository. The clips are generated: 100 solid-colour videos of 2 s at 320 by 180, 25 each of MP4, MKV, AVI and WebM, one distinct colour each, so the picture says which file it came from. No personal media was used. The ffmpeg runs are counted through a logging wrapper placed first on the path.
+Measured 2026-12-20 in the `afterglow-dev` container, release build, ffmpeg 7.1.6, no terminal attached. These first numbers came from a harness which was not isolated and counted processes by name. The corrections after the table, and the [comparison below](#hybrid-workspace-compared-with-the-original-layout), supersede them. A local script drives the program through a pseudo-terminal that answers the terminal's queries, and reads the picture from the colours of the half-block cells. It is not in the repository. The clips are generated: 100 solid-colour videos of 2 s at 320 by 180, 25 each of MP4, MKV, AVI and WebM, one distinct colour each, so the picture says which file it came from. No personal media was used. The ffmpeg runs are counted through a logging wrapper placed first on the path.
 
 | Check | Result |
 |---|---|
@@ -147,11 +147,46 @@ Measured 2026-12-20 in the `afterglow-dev` container, release build, ffmpeg 7.1.
 | Text file, PNG, JSON, folder, with media on and with `media_previews: false` | The same: text and PNG shown, no loading or error line, no ffmpeg run |
 | `media_previews: false` on a video | No loading line, no ffmpeg run |
 
-**In the 30 ms and 120 ms runs the selection ended on v098, not v099.** The same 100 keys reached v099 when written at once. The picture always matched the selected file, so this is not a stale picture. Why the paced runs end one file short was not investigated. It may be how the keys reach the program through the pseudo-terminal.
+**Correction: the paced runs ended on v098, and the burst sometimes much earlier, because of the test terminal.** The test terminal reported no pixel size and did not answer the cell-size query. On the first picture, Broot then asks the terminal for the cell size and waits up to 200 ms, and keys typed in that wait are lost. This is Broot's own behavior for any image preview, in the original layout and the hybrid alike. It only happens on a terminal which reports no pixel size and answers no query. The hybrid and the original behaved the same. With keys sent one at a time and no pixel size, both builds ended on v098 every time, and a burst of separate writes ended anywhere from v065 to v099. With the media previews off, the same files lost no key. The picture always matched the selected file, so no stale picture was shown. Real terminals report a pixel size, but tmux, screen and some SSH setups may not: check the terminals in use, and see the section below for how the later runs avoid this.
 
-**One unexplained observation.** In the first run of the 100-key burst, one ffmpeg process was still listed 0.5 s after the program exited. Eighteen later runs at different moments, 8 with Ctrl-Q and 10 with `:print_path`, found none. It is not reproduced and not explained.
+**Correction: the one stray ffmpeg.** In two early runs one ffmpeg was listed 0.5 s after the program exited. Those runs counted ffmpeg by executable name on the whole machine, which also counts other people's ffmpeg, and another session was generating media at the time. The harness now counts only the process ids it started, read from the wrapper's log. No leaked process was found in 12 runs of the 100-key burst, in the 8 and 8 compared runs below, or in the quit tests. This does not prove that the early sighting belonged to someone else.
 
 **Not checked.** Real terminal windows (Kitty, WezTerm, Konsole, Ghostty) were not used, so nothing here shows that a picture is drawn correctly in them. No rclone mount, no unresponsive or disconnected mount, no real footage, no CPU measurement, no run longer than a few minutes, no cold file cache. Timings come from a pseudo-terminal and include the 150 ms selection delay.
+
+## Hybrid workspace compared with the original layout
+
+Measured 2026-12-20 in `afterglow-dev`, release builds, ffmpeg 7.1.6. The original layout is `c041bd58`, the hybrid is the experiment branch with the review merge and the retry fix below. Generated clips only, driven through a pseudo-terminal on one machine. The harness is local, outside the repository, and ran with these settings so that a run cannot touch the user's own files or depend on the terminal:
+
+- A private home and XDG tree, and `BR_INSTALL=no`, so Broot reads and writes no user settings and installs no shell function. An earlier run without this changed the user's Broot shell-function files. Always isolate.
+- Kitty graphics switched off in the private settings, so pictures arrive as half-block cells that a script can read, whatever the terminal answers.
+- Only processes the run started are counted, by process id from the wrapper's log.
+
+| Check | Original layout | Hybrid |
+|---|---|---|
+| Four formats, first picture, 32 samples | median 0.32 s, range 0.29 to 0.40 | median 0.32 s, range 0.29 to 0.35 |
+| 100 keys at once, last picture after the last key, 8 samples | median 0.66 s, range 0.45 to 0.97 | median 0.68 s, range 0.59 to 0.70 |
+| Picture matches the selected file, 8 runs | 8 of 8 | 8 of 8 |
+| Selection ends on the last clip, v099, 8 runs | 8 of 8 | 8 of 8 |
+| Processes of the run alive after exit | 0 | 0 |
+| 100 keys 30 ms and 120 ms apart, 1 run each | v099, picture matches | v099, picture matches |
+| Short, one-frame and 5 s clips; red for 10 s then blue | pictures, blue | pictures, blue |
+| Empty, junk, truncated file; corrupt middle | message, message, message; picture | the same |
+| Quit and move on during a hung ffmpeg with a child | both processes gone | both processes gone |
+| ffmpeg missing; text and PNG files; `media_previews: false` | as specified | as specified |
+
+The hybrid is not slower and not different in behavior in any of these checks. Times include the 150 ms selection delay and the pseudo-terminal. Eight samples show a spread, not a percentile.
+
+### A failed preview which is fixed a moment later
+
+Found while comparing, in both layouts. The tree watcher was on, a junk file was selected, and then it was replaced by a valid video.
+
+| The file is fixed | Before the fix | After the fix |
+|---|---|---|
+| 1 s, 3 s or 9.5 s after the failure | No picture in 40 s, until another change or a new selection | Picture at about 10.2 s, when the window ends |
+| 12 s after the failure | Picture 0.3 s later | Picture 0.3 s later |
+| 3 s after, then rewritten at 12 s | Picture at 12.4 s | Picture at about 10.3 s |
+
+Cause: a refresh inside the 10 s retry window was dropped, and so was a change which arrived while the failing request was still running. Nothing remembered either, and nothing woke the event loop when the window ended. A download or copy which finishes a few seconds after a failed attempt is a realistic way to hit this. The fix keeps at most one retry per window and never loses the last change. The core remembers the change, and the engine's waker is called when the window ends, so no frontend needs its own timer. Tests: `crates/afterglow-core/tests/retry.rs` and `crates/afterglow-media/tests/wake.rs`. Four of the six retry tests fail without the fix.
 
 ## Budgets (proposed)
 
