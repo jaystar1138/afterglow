@@ -17,7 +17,7 @@ The IDs come from the [specification](../../SPEC.md).
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
 | VP-01 | Thumbnail at a set time | Yes. One frame, 20 s in by default, settable by option or configuration. Fast keyframe seek, then exact seek | Same, in Broot's preview panel | Reimplement | ffmpeg | M1.2 | MP4, MKV, AVI and WebM each show a frame | Not started |
-| VP-02 | Never block navigation | Yes. One background worker, newest request wins, 80 ms wait before starting | Same rule, 150 ms wait on misses ([SPEC](../../SPEC.md#performance-and-acceptance)) | Reimplement | none | M1.1 | See the M1.1 evidence row below | See below |
+| VP-02 | Never block navigation | Yes. One background worker, newest request wins, 80 ms wait before starting | Same rule, 150 ms wait on misses ([SPEC](../../SPEC.md#performance-and-acceptance)) | Reimplement | none | M1.1 | See the M1.1 evidence row below | Tested (simulated source). Verified in tmux on Linux, see [PERFORMANCE](PERFORMANCE.md#m11-measured-on-linux) |
 | VP-03 | Short-clip fallback | Yes. A clip shorter than the seek time uses a quarter of its length, then the first frame | Same | Reimplement | ffmpeg | M1.2 | A 3 s clip shows a frame | Not started |
 | VP-04 | 3×3 contact sheet | Yes. Nine frames tiled, the single frame shows first | Same, as a panel view | Reimplement | ffmpeg | M3 | Nine distinct frames, correct aspect | Not started |
 | VP-05 | Five-frame filmstrip | Yes. Frames at the middle of each fifth. Skipped on rclone mounts | Same, off by default on remote storage | Reimplement | ffmpeg, ffprobe | M3 | Five frames, none on a remote mount unless asked | Not started |
@@ -49,13 +49,13 @@ Metadata loads independently of the picture: a failed probe never hides a valid 
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| MP-01–04 | Open in mpv and return | **Different model.** FVM starts mpv detached in its own window and keeps running. There is nothing to return from | Needs an owner decision: detached window (FVM way) or hand the terminal to mpv and come back ([DECISIONS](DECISIONS.md#waiting-for-the-owner)) | Decide, then reimplement | mpv | M4 | Names with spaces work, selection and scroll kept, missing mpv explained | Not started |
+| MP-01–04 | Open in mpv and return | **Different model.** FVM starts mpv detached in its own window and keeps running. There is nothing to return from | Start with the detached window (FVM way). The final model, detached or hand the terminal to mpv, stays open ([DECISIONS](DECISIONS.md#waiting-for-the-owner)) | Reimplement | mpv | M4 | Names with spaces work, selection and scroll kept, missing mpv explained, browsing continues while mpv plays | Not started |
 | MP-05 | Resume | Yes. Saves position on quit | Same | Reimplement | mpv | M4 | Resume after restart | Not started |
-| MP-06 | Progress and watched update | Yes. Marks watched when played | Same | Reimplement | MP-05 | M4 | Updated after returning | Not started |
+| MP-06 | Progress and watched update | Yes. Marks watched when played | Same | Reimplement | MP-05 | M4 | Played file updated, also while another file is selected | Not started |
 | MP-07 | Short preview clip | Yes. Muted clip, 10 s by default, from 25% or the playhead | Same, without losing long-form progress | Reimplement | mpv | M4 | Progress unchanged after a peek | Not started |
 | MP-08 | Several files at once | Yes. Marked files go to one mpv in list order | Same | Reimplement | mpv | M4 | Order kept | Not started |
 | MP-09 | Playlists | **No** playlist files | Add if wanted | New | mpv | M4 | Playlist order | Not started |
-| MP-10 | Play from the timeline position | Yes. Start time overrides resume. Reuses one mpv window through a control socket | Same, Windows needs a named pipe | Reimplement | mpv, VP-07 | M4 | Starts at the playhead | Not started |
+| MP-10 | Play from the timeline position | Yes. Start time overrides resume. Reuses one mpv window through a control socket | Same, Linux only for now | Reimplement | mpv, VP-07 | M4 | Starts at the playhead | Not started |
 | MP-11 | Player arguments | Yes. Configurable list, passed after `--` | Same | Reimplement | none | M4 | Spaces and leading dashes safe | Not started |
 | MP-12 | Other players | **No** | Optional | New | none | Later | n/a | Not started |
 
@@ -73,12 +73,12 @@ Metadata loads independently of the picture: a failed probe never hides a valid 
 
 | ID | Capability | FVM today | Afterglow behavior | Strategy | Needs | Milestone | Acceptance | Status |
 |---|---|---|---|---|---|---|---|---|
-| PF-01 | Cancel obsolete work | Yes. Superseded jobs stop, child processes are killed | Same, portable | Reimplement | none | M1.1 and M1.2 | No leftover processes | Not started |
-| PF-02 | Bounded concurrency | Yes. One preview worker plus separate strip worker | One in M1 | Reimplement | none | M1.1 | Queue never grows | Not started |
+| PF-01 | Cancel obsolete work | Yes. Superseded jobs stop, child processes are killed | Same, Linux only for now | Reimplement | none | M1.1 and M1.2 | No leftover processes | Tested for threads (simulated source). Child processes arrive in M1.2 |
+| PF-02 | Bounded concurrency | Yes. One preview worker plus separate strip worker | One in M1 | Reimplement | none | M1.1 | Queue never grows | Tested (10,000 requests keep one thread and one waiting job) |
 | PF-03 | Failed files remembered | Yes. 60 s, cancelled work never counts | Same | Reimplement | none | M2 | Bad file not retried at once | Not started |
 | PF-04 | Cache size limit | Yes. Oldest entries pruned to 90% of the limit | 500 MB, target 450 MB | Reimplement | none | M2 | Owned entries only | Not started |
 | PF-05 | Remote storage | Partial. rclone mounts found through the Linux mount table. No filmstrip there. Trash blocked there | Detect through Broot's filesystem code, one process, nothing speculative | Reimplement | none | M2 | See M5 row | Not started |
-| PF-06 | Windows | **No.** FVM does not build on Windows | Required | New | none | All | Builds and tests on Windows | Not started |
+| PF-06 | Windows | **No.** FVM does not build on Windows | Deferred until the Linux media workflow is complete. Broot's own Windows code stays untouched | New | none | Later | Not required now | Deferred |
 
 ## Milestone evidence
 
@@ -86,10 +86,10 @@ Kept from the specification. A box is checked only with a linked test or a recor
 
 | Done | Stage | Capability and approach | Evidence required |
 |---|---|---|---|
-| [ ] | M1.1 | VP-02 · Background worker with a test-only slow image | During a two-second delay, navigate A → B → A, search, switch to text, close and quit. No stale result, extra keypress, freeze or growing queue. |
+| [~] | M1.1 | VP-02 · Background worker with a test-only slow image | During a two-second delay, navigate A → B → A, search, switch to text, close and quit. No stale result, extra keypress, freeze or growing queue. **Partly done.** Checked in a real Kitty 0.32.2 window (virtual display): rapid A to B, leaving a file mid-load, closing the panel and resizing during a load all end on the newest file with no stray picture. 33 automated tests cover the same cases. Not checked in WezTerm, Ghostty or Konsole, and not on Windows. `[~]` means evidence exists but the terminal check is not complete. |
 | [ ] | M1.2 | VP-01–03 · FFmpeg frame | Display each initial format and a short clip. Missing tools and damaged input leave browsing usable. |
 | [ ] | M1.3 | FS-01–12 · Existing Broot behavior | Scroll through 100 videos, return to normal previews and exit during extraction. Verify no leftover child processes. |
-| [ ] | M2 | VP-10 · Local persistent cache | Restart, reuse a frame, replace the file, change seek time and corrupt the cache. Verify regeneration and safe pruning. |
+| [ ] | M2 | VP-10 · Local persistent cache | Restart, reuse a frame, replace the file, change seek time and corrupt the cache. Verify regeneration and safe pruning. The M1.1 refresh guard compares the path only, so also verify that replacing the selected file restarts its job (required in M1.2). |
 | [ ] | M2 | MI-01–09, MI-12 · Independent metadata using FFprobe | Check a known file and a silent video. A failed probe leaves the frame visible. |
 | [ ] | M3 | VP-04–09, VP-11 · Native panel | Inspect nine frames, five-frame strip and timeline. Scrub and resize without distortion or stale frames. |
 | [ ] | M3 | IM-01–05 · Extend Broot image viewing where needed | Verify rotated, large and unsupported images, text fallback and external viewing. |

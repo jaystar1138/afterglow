@@ -101,6 +101,8 @@ impl App {
         }
         let (tx_seqs, rx_seqs) = unbounded::<Sequence>();
         let watcher = Watcher::new(tx_seqs.clone());
+        // a finished media preview wakes the loop through the sequence channel
+        con.media.set_waker(crate::media::sequence_waker(tx_seqs.clone()));
         Ok(Self {
             panels,
             quitting: false,

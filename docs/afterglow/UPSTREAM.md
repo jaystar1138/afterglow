@@ -51,16 +51,18 @@ Broot's [AGENTS.md](../../AGENTS.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md
 
 ## Where we touch Broot
 
-The fewer upstream lines we change, the easier every sync is. Proposed for M1 (none of these is changed yet):
+The fewer upstream lines we change, the easier every sync is. Changed by M1.1 (all on `feature/m1-async-preview`; the last row is later):
 
 | File | Change | Upstream commits in the last 6 months |
 |---|---|---|
 | `src/media/` | New folder, all the real logic | 0 |
 | `Cargo.toml` | One optional feature, `dev-media-sim` | n/a |
 | `src/lib.rs` | Declare the module | 3 |
+| `tests/dam_held_event.rs` | New. Regression test for the `has_event` fix | 0 |
 | `src/task_sync.rs` | `has_event` also checks the held event (separate commit, not needed by the M1.1 design) | 1 |
 | `src/app/app.rs` | Give the media engine the sequence sender | n/a |
 | `src/preview/preview_state.rs` | Keep a media preview on `:refresh` | n/a |
+| `src/cli/mod.rs` | The panic hook leaves the terminal alone for a panic on the media worker thread, which is caught | n/a |
 | `src/app/app_context.rs` | Hold the media engine | 14 |
 | `src/preview/preview.rs` | Add the `Media` kind of preview | 6 |
 | `src/image/image_view.rs` | Build a view from an already decoded picture | 3 |

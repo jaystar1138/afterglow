@@ -89,6 +89,23 @@ impl ImageView {
             drew_inline: false,
         })
     }
+    /// Build a view of an image decoded elsewhere, for instance on a worker
+    /// thread. `path` only names the picture for the graphics renderers, which
+    /// cache by path: it must be unique to this picture and, because the Kitty
+    /// renderer reads paths ending in `.png` from disk, must not end in `.png`.
+    pub fn from_image(
+        path: PathBuf,
+        img: DynamicImage,
+    ) -> Self {
+        Self {
+            path,
+            source_img: SourceImage::Bitmap(img),
+            display_img: None,
+            last_drawing: None,
+            graphics_image_id: None,
+            drew_inline: false,
+        }
+    }
     pub fn display(
         &mut self,
         w: &mut W,

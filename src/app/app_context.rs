@@ -19,6 +19,7 @@ use {
             KittyGraphicsDisplay,
             TransmissionMedium,
         },
+        media::MediaEngine,
         path::SpecialPaths,
         pattern::SearchModeMap,
         preview::PreviewTransformers,
@@ -171,6 +172,9 @@ pub struct AppContext {
     /// The set of transformers called before previewing a file
     pub preview_transformers: PreviewTransformers,
 
+    /// The producer of asynchronous media previews
+    pub media: MediaEngine,
+
     /// layout modifiers, like divider moves
     pub layout_instructions: LayoutInstructions,
 
@@ -314,6 +318,7 @@ impl AppContext {
             lines_before_match_in_preview: config.lines_before_match_in_preview.unwrap_or(0),
             lines_around_diff_hunks: config.lines_around_diff_hunks.unwrap_or(3),
             preview_transformers,
+            media: MediaEngine::for_build(),
             layout_instructions,
             server_name,
         })

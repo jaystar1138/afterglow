@@ -219,6 +219,13 @@ impl PreviewState {
     }
 }
 
+#[cfg(test)]
+impl PreviewState {
+    pub(crate) fn is_previewing_media(&self) -> bool {
+        self.vis_preview().is_media()
+    }
+}
+
 impl PanelState for PreviewState {
     fn get_type(&self) -> PanelStateType {
         PanelStateType::Preview
@@ -291,6 +298,12 @@ impl PanelState for PreviewState {
         git_status: Option<LineGitStatus>,
         con: &AppContext,
     ) {
+        if self.preview.is_media() && self.preview_path() == path {
+            // not started again: a refresh (the file watcher sends many)
+            // would restart the job each time
+            self.source_git_status = git_status;
+            return;
+        }
         let same_path = self.preview_path() == path;
         let selected_line_number = if same_path {
             self.vis_preview().get_selected_line_number()

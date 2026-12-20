@@ -115,9 +115,10 @@ impl Dam {
         }
     }
 
-    /// non blocking
+    /// non blocking. True when an event is waiting, including the
+    /// one an interruption left in the dam.
     pub fn has_event(&self) -> bool {
-        !self.receiver.is_empty()
+        self.in_dam.is_some() || !self.receiver.is_empty()
     }
 
     /// drop all events, returns the count of removed events

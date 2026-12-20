@@ -10,6 +10,7 @@ use {
         },
         hex::HexView,
         image::ImageView,
+        media::MediaView,
         pattern::InputPattern,
         program_error::ProgramError,
         skin::PanelSkin,
@@ -36,6 +37,7 @@ use {
 pub enum Preview {
     Dir(DirView),
     Image(ImageView),
+    Media(MediaView),
     Text(TextView),
     Hex(HexView),
     Tty(TtyView),
@@ -64,9 +66,12 @@ impl Preview {
                 Some(PreviewMode::Tty) => Self::tty(path),
                 Some(PreviewMode::Diff) => Self::diff(path, con),
                 None => {
-                    // automatic behavior: diff when the file has git changes
+                    // automatic behavior: a video picture prepared in the
+                    // background, else diff when the file has git changes
                     // and isn't searched, then image, text, hex
-                    if pattern.is_none() && git_status.is_some_and(LineGitStatus::has_diff) {
+                    if let Some(media) = MediaView::new(path, &con.media) {
+                        Self::Media(media)
+                    } else if pattern.is_none() && git_status.is_some_and(LineGitStatus::has_diff) {
                         Self::diff(path, con)
                     } else {
                         ImageView::new(path)
@@ -286,10 +291,15 @@ impl Preview {
             _ => Ok(()),
         }
     }
+    /// whether this is a media preview, loading, ready or failed
+    pub fn is_media(&self) -> bool {
+        matches!(self, Self::Media(_))
+    }
     /// return the preview_mode, or None if we're on IOError or Directory
     pub fn get_mode(&self) -> Option<PreviewMode> {
         match self {
-            Self::Image(_) => Some(PreviewMode::Image),
+            // a media preview shows a picture, so it counts as an image preview
+            Self::Image(_) | Self::Media(_) => Some(PreviewMode::Image),
             Self::Text(_) => Some(PreviewMode::Text),
             Self::ZeroLen(_) => Some(PreviewMode::Text),
             Self::Hex(_) => Some(PreviewMode::Hex),
@@ -430,6 +440,7 @@ impl Preview {
         match self {
             Self::Dir(dv) => dv.display(w, disc, area),
             Self::Image(iv) => time!(iv.display(w, disc, area)),
+            Self::Media(mv) => mv.display(w, disc, area),
             Self::Text(sv) => sv.display(w, screen, panel_skin, area, con, disc.app_state.preview_overflow),
             Self::ZeroLen(zlv) => zlv.display(w, screen, panel_skin, area),
             Self::Hex(hv) => hv.display(w, screen, panel_skin, area),
@@ -467,6 +478,7 @@ impl Preview {
         match self {
             Self::Dir(dv) => dv.display_info(w, screen, panel_skin, area),
             Self::Image(iv) => iv.display_info(w, screen, panel_skin, area),
+            Self::Media(mv) => mv.display_info(w, screen, panel_skin, area),
             Self::Text(sv) => sv.display_info(w, screen, panel_skin, area),
             Self::Hex(hv) => hv.display_info(w, screen, panel_skin, area),
             Self::Tty(v) => v.display_info(w, screen, panel_skin, area),

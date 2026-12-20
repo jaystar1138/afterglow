@@ -1,12 +1,12 @@
 # Afterglow product specification
 
-Draft 0.1 · Rust · Linux first · preserve Windows compatibility · proposed command `aglow`
+Draft 0.1 · Rust · Linux only for now (Windows deferred) · proposed command `aglow`
 
 [Project overview](AFTERGLOW.md) · [Roadmap](docs/afterglow/ROADMAP.md) · [Media checklist](docs/afterglow/FVM-PARITY.md) · [Open decisions](docs/afterglow/DECISIONS.md)
 
 ## The experience to prove
 
-Browse a folder in Broot, select a video, inspect frames and seek to an interesting moment. Open it in mpv. On return, find the same folder, selection and scroll position, with updated playback progress. Keep browsing immediately.
+Browse a folder in Broot, select a video, inspect frames and seek to an interesting moment. Open it in mpv. Keep browsing while it plays, and find the same folder, selection and scroll position, with the played file's progress updated. Keep browsing immediately.
 
 This document defines intended behavior. The roadmap sets delivery order, the checklist tracks evidence, and the decision log records unresolved choices. A requirement here does not authorize implementation, publication of private code or a release. Prove the complete workflow before redesigning the terminal interface.
 
@@ -47,7 +47,7 @@ Start with MP4, MKV, AVI and WebM. Extend coverage to MOV, M4V, WMV, MPEG, TS an
 
 | ID | Required behavior unless marked optional |
 |---|---|
-| MP-01–04 | Open the selected video in mpv. Restore the browser, directory, selection and scroll position when playback ends or launch fails. |
+| MP-01–04 | Open the selected video in mpv. Keep the browser, directory, selection and scroll position through playback, and when launch fails. The first implementation starts mpv in its own window, so the browser stays usable while it plays. The final playback model is open ([decisions](docs/afterglow/DECISIONS.md)). |
 | MP-05–07 | Resume, update progress and watched state, and offer a short preview that preserves long-form progress. |
 | MP-08–10 | Play ordered selections and playlists. An explicit timeline position overrides resume. |
 | MP-11–12 | Support configurable arguments and optionally other players. Pass paths as individual arguments, including names with spaces. |
@@ -77,7 +77,7 @@ Proposed bindings need a conflict check. Keep normal Broot commands outside medi
 4. Display results only for the current request. Load additional frames progressively. On failure keep navigation working and explain the missing preview.
 5. Cancel work on panel close or exit, reap child processes and handle disconnected workers without hanging.
 
-Use separate Afterglow directories under the XDG configuration, cache and state roots. Linux defaults are `~/.config/afterglow/`, `~/.cache/afterglow/` and `~/.local/state/afterglow/`. Use platform equivalents on Windows.
+Use separate Afterglow directories under the XDG configuration, cache and state roots. Linux defaults are `~/.config/afterglow/`, `~/.cache/afterglow/` and `~/.local/state/afterglow/`.
 
 Cache frames, sheets, strips and metadata. Invalidate on file or preview-setting changes. Write atomically, recover from corruption and prune only owned cache entries. Keep preferences, playback history, watched state and optional last directory outside the cache. Never remove source media during cleanup.
 
@@ -137,7 +137,7 @@ These are targets. Record actual hardware, terminal, file, storage, cache state 
 | Cache limit / cleanup target | 500 MB / 450 MB |
 | Large directory test | 100,000 entries |
 
-M5 requires the end-to-end checks in [FVM parity](docs/afterglow/FVM-PARITY.md) plus regression testing of FS-01–12. Record failures and untested platforms explicitly. A passing build alone cannot prove responsiveness, playback return or terminal rendering.
+M5 requires the end-to-end checks in [FVM parity](docs/afterglow/FVM-PARITY.md) plus regression testing of FS-01–12. Record failures and untested platforms explicitly. A passing build alone cannot prove responsiveness, playback behavior or terminal rendering.
 
 ## Release intent
 

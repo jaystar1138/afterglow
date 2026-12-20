@@ -19,6 +19,7 @@ default = []
 clipboard = ["terminal-clipboard"]
 kitty-csi-check = [] # gates the optional Kitty CSI graphics query (xterm-query is now a base dependency)
 sixel = ["icy_sixel"] # warning: sixel requires rust 1.90
+dev-media-sim = [] # development only: shows a generated picture, after two seconds, for video files
 
 [dependencies]
 base64 = "0.23"

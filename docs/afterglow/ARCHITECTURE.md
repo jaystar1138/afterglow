@@ -72,7 +72,7 @@ Three details matter for media:
 | Filmstrip, scrubbing, resume | No | Yes | Yes (M3, M4) |
 | Changes to Broot | None | Same as 3 | A few small ones |
 | Changes to FVM | Needs a headless mode | **Large refactor** | None |
-| Works on Windows | With plain ffmpeg | Not today | Yes, with a small portable process runner |
+| Works on Windows | With plain ffmpeg | Not today | Deferred. Linux first, so no portable process runner is needed |
 | Blocked by | Frozen interface | FVM is private, unlicensed and still changing its cache | Nothing technical |
 
 **Strategy 1** is fine as a personal experiment with no code: a transformer that calls ffmpeg should show video frames today, freezing briefly on each new file (read in the code, not run). It cannot meet the rule that previews never block navigation.
@@ -82,6 +82,8 @@ Three details matter for media:
 **Strategy 3** is decided. It still runs ffmpeg as a separate process, so a bad video cannot crash Afterglow.
 
 ## M1.1 design
+
+The design was compared with Yazi, nnn, lf, fzf and btop afterwards. It holds, and later improvements are listed in [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md).
 
 Written after reading the source, and different from the first proposal in one respect: the first plan completed the preview through the pending-task hook and `Dam::select`.
 That blocks the sequence channel for as long as the job runs (up to the job's timeout), so file watching and remote commands would stall, and it also depends on the `has_event` fix.
@@ -101,16 +103,18 @@ selection moves ─► PreviewState::set_selected ─► Preview::Media (state: 
  tx_seqs: empty sequence ─► Dam::next wakes ─► redraw ─► view polls its ticket ─► picture
 ```
 
-- **`src/media/`** knows nothing about panels, keys or the terminal. It turns a path into a decoded picture, or an error, on a worker thread.
+- **`src/media/`**: the worker, the generator and the cancel token know nothing about panels, keys or the terminal. They turn a path into a decoded picture, or an error, on a worker thread. Only `view.rs` is a UI adapter: it draws that result through Broot's display types.
 - **One engine, one worker, one slot.** `AppContext` owns the engine, as it owns `preview_transformers`. A new request replaces the one in the slot and cancels it. At most one job runs and one waits. Nothing else is queued, so the queue cannot grow.
 - **Each request has its own result channel**, owned by the `Preview::Media` that asked for it. Replacing or dropping the preview drops the channel, which also cancels the job. A result can only reach the view that asked, so an old result cannot overwrite a newer selection. There is no shared "current request" to compare.
 - **Waiting for the delay happens on the worker.** If the slot changes during the 150 ms, nothing is started. Fast scrolling starts no work.
 - **Waking the interface.** When a job finishes, the worker sends the result, then sends an empty command sequence through the existing `tx_seqs` channel. `Dam::next` wakes, the loop redraws, and the view collects its result. No polling, no key press, no new internal command, no change to the main loop's structure. The wake is skipped when a sequence is already queued, as the watcher does.
 - **Drawing stays in the view.** `MediaView` shows a loading line, an error line, or the picture through Broot's own `ImageView`, built from the already decoded image so the interface thread never decodes.
 - **Shutdown.** The engine signals the worker and does not wait for it. Process exit ends it.
-- **Failure.** A panic in the generator becomes an error result and the worker survives. A dead worker disconnects the ticket's channel, which the view shows as an error.
+- **Failure.** A panic in the generator becomes an error result and the worker survives. Broot's panic hook runs before the panic is caught and restores the terminal, so it skips that step for a panic on the worker thread (found in review, reproduced in a pseudo-terminal with `dev-media-sim`: before the change the hook left the alternate screen, after it the interface stays). A dead worker disconnects the ticket's channel and wakes the interface, so the view shows the error without another key press.
 - **Routing.** In automatic mode, a path with a supported video extension goes to `Preview::Media`, unless a user transformer matched (it supplies an explicit mode) or the user chose a mode. Everything else is untouched. A `:refresh` on the same file keeps the running or finished media preview, so a busy directory under the file watcher cannot restart it forever.
 - **The generator is a seam, not a framework.** One small trait with one method. M1.1 has no production generator: media routing only happens in tests and in builds with the development feature `dev-media-sim`, which adds a two-second fake. M1.2 adds the ffmpeg generator behind the same trait.
+
+- **Known limitation: a refresh keeps the job by path only.** `PreviewState::set_selected` keeps a running or finished media preview when the path is the same, so the watcher's many refreshes do not restart it. It does not compare the file's size or modification time. If the selected video is replaced in place, the old picture stays until the selection moves. Rare, and harmless while the picture is simulated. **It must be fixed before the picture is real.** M1.2 should compare a file identity (size and modification time) on a refresh and restart the job if it changed, and M2 should use the same identity in the cache key. Tracked in [ROADMAP](ROADMAP.md#m12-real-video-thumbnail-generation) and [FVM-PARITY](FVM-PARITY.md) VP-10, and discussed in [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md) R9.
 
 The change to `Dam::has_event` is **not** needed by this design. It is kept as a separate commit with its regression test, because the hazard is real and a pending-task design (M3 timeline work, for example) would need it.
 
