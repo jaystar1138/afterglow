@@ -192,10 +192,29 @@ fn decode(bytes: &[u8]) -> Result<DynamicImage, String> {
         .map_err(|_| "ffmpeg gave a damaged picture".to_string())
 }
 
-/// The panel message for a file ffmpeg can't read: its first line of complaint
+/// `[mov,mp4 @ 0x5567c84de200] moov atom not found` without the tag, whose
+/// address means nothing to the person looking at the panel
+fn without_tag(line: &str) -> &str {
+    if let Some(rest) = line.strip_prefix('[') {
+        if let Some((tag, text)) = rest.split_once("] ") {
+            if tag.contains(" @ 0x") {
+                return text;
+            }
+        }
+    }
+    line
+}
+
+/// The panel message for a file ffmpeg can't read: the first line of
+/// complaint which says something. ffmpeg's last lines only repeat the file
+/// name, and some demuxers print a line about packet sizes first.
 fn unreadable(stderr: &str) -> String {
-    let first = stderr.lines().map(str::trim).find(|l| !l.is_empty());
-    match first {
+    let line = stderr.lines().map(str::trim).map(without_tag).find(|l| {
+        !l.is_empty()
+            && !l.starts_with("Truncating packet")
+            && !l.starts_with("Error opening input file")
+    });
+    match line {
         Some(line) => {
             let line: String = line.chars().take(120).collect();
             format!("can't read this video: {line}")
@@ -483,6 +502,37 @@ mod tests {
             failure(FfmpegSource::default().generate(&junk, &CancelToken::new()))
                 .starts_with("can't read this video")
         );
+    }
+
+    #[test]
+    fn the_message_for_an_unreadable_video_is_the_line_which_says_something() {
+        let moov = "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x557eac5b31c0] moov atom not found\n\
+            [in#0 @ 0x557eac5b2f00] Error opening input: Invalid data found when processing input\n\
+            Error opening input file file:a.mp4.\n";
+        assert_eq!(
+            unreadable(moov),
+            "can't read this video: moov atom not found"
+        );
+        let junk = "Truncating packet of size 10611 to 23\n\
+            [matroska,webm @ 0x56014b85d1c0] EBML header parsing failed\n\
+            Error opening input file file:b.mkv.\n";
+        assert_eq!(
+            unreadable(junk),
+            "can't read this video: EBML header parsing failed"
+        );
+        // nothing which says something
+        assert_eq!(
+            unreadable("Error opening input file file:c.mp4.\n"),
+            "no picture could be read from this file"
+        );
+        assert_eq!(unreadable(""), "no picture could be read from this file");
+        // a line which only looks like a tag is left alone
+        assert_eq!(
+            unreadable("[not a tag] hello"),
+            "can't read this video: [not a tag] hello"
+        );
+        // and a long line is cut
+        assert!(unreadable(&"x".repeat(500)).len() < 160);
     }
 
     #[test]

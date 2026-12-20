@@ -1,6 +1,6 @@
 # Afterglow media engine
 
-Linux workspace library based on Afterglow commit `e5169e60`. This library has no terminal, Broot or FVM dependency. It runs inside the caller's process. The application owns browsing, selection, actions, display and terminal restoration.
+Linux workspace library, moved out of Broot's `src/media/` at `e5169e60` and brought up to `c041bd58`. This library has no terminal, Broot or FVM dependency. It runs inside the caller's process. The application owns browsing, selection, actions, display and terminal restoration.
 
 ## Using the library
 

@@ -51,7 +51,7 @@ M2 proposes caching inside the library.
 Behavior worth keeping from FVM, because it was learned from real defects:
 
 - Afterglow's default is a normal seek, then one retry from the start of the file. A keyframe-only seek was measured and rejected as the default ([PERFORMANCE](PERFORMANCE.md#m12-seek-comparison-linux)).
-- If the clip is shorter than the seek time, use an earlier frame.
+- If the clip is shorter than the seek time, try again from the first frame (Afterglow's choice; FVM uses a quarter of the length).
 - Check that the output file really has content. ffmpeg can succeed without writing a frame.
 - Remember a failed file for a short time, but never count a cancelled job as a failure.
 - Write to a temporary name, then rename.

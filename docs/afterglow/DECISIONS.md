@@ -7,6 +7,10 @@ One line per decision, newest first. To change one, add a new line that replaces
 | Date | Decision | Why |
 |---|---|---|
 | 2026-12-20 | Prefer the hybrid Rust workspace. Broot owns the UI and file operations. The unpublished `afterglow-media` crate owns thumbnail processing. This updates the 2026-12-19 module layout. | Owner. Independent testing and extension with one lockfile. Keep the original build for comparison until hands-on and performance checks are complete. A separate repository and FVM adoption remain undecided. |
+| 2026-12-20 | A frame from a damaged video is shown when it decodes as a whole picture, even if ffmpeg ends with an error. A partly written picture is refused | Owner. Implemented in M1.2 |
+| 2026-12-20 | The default thumbnail time is 10 s, with one retry from zero for clips without a frame there. A normal seek, not keyframe-only | Owner for 10 s and the retry. The seek follows the [comparison](PERFORMANCE.md#m12-seek-comparison-linux) |
+| 2026-12-20 | The interface thread never looks at a media file, not even for its size or time. The worker reads them with a time limit, and a refresh asks the worker whether the picture is still right. After too many blocked reads the storage is called unresponsive | Review of M1.2 by Codex. A `stat` on a dead mount cannot be interrupted |
+| 2026-12-20 | A failed media preview is tried again on a refresh only after 10 s | Review of M1.2 by Codex: a refresh storm must not start ffmpeg again and again |
 | 2026-12-20 | Linux is the only supported development and acceptance platform until the Linux media workflow is complete. Inherited Broot Windows code stays untouched. Windows media work, compatibility guarantees and required Windows CI are deferred | Owner. Replaces the 2026-12-19 line on Windows compatibility |
 | 2026-12-20 | Broot keeps selection, staging, file-management safeguards, trash and disk usage. FVM's trash, undo and size view are out of scope | Owner |
 | 2026-12-20 | The first playback implementation starts mpv in its own window, as FVM does. The final playback model stays open (question 1 below) | Owner, as a starting point |
@@ -15,7 +19,7 @@ One line per decision, newest first. To change one, add a new line that replaces
 | 2026-12-19 | The M1.1 design was checked against Yazi, nnn, lf, fzf, btop and others. No change to M1.1. Later improvements are recorded for review, not started | [REFERENCE-ARCHITECTURE](REFERENCE-ARCHITECTURE.md) |
 | 2026-12-19 | M1.1 completes the preview through the existing wake-up channel (`tx_seqs`) and a per-request result channel, not through `Dam::select` and the pending-task hook | Source review: the hook starves the sequence channel (file watching, remote commands) while a job runs, and needs the `has_event` fix. See [ARCHITECTURE](ARCHITECTURE.md#m11-design) |
 | 2026-12-19 | The `Dam::has_event` fix and its regression test are a separate commit, not on the M1.1 critical path | Reproduced on Linux; real but not needed by the chosen design |
-| 2026-12-19 | Fake thumbnails exist only in tests and in builds with the `dev-media-sim` feature. Normal builds route no file to the media preview until M1.2 | Owner: no fake thumbnails as production behavior |
+| 2026-12-19 | Fake thumbnails exist only in tests and in builds with the `dev-media-sim` feature. Normal builds show real pictures only: M1.2 turned ffmpeg on, and the simulated picture exists only with `dev-media-sim` and in tests | Owner: no fake thumbnails as production behavior |
 | 2026-12-19 | Public documents describe FVM behavior only. File-level mapping stays local and uncommitted | Owner |
 | 2026-12-19 | [SPEC.md](../../SPEC.md) is the master product specification. [FVM-PARITY](FVM-PARITY.md) tracks evidence | Owner |
 | 2026-12-19 | Core first: M1 to M5 (media core, caching, panel, playback, stabilization) before any visual redesign in M6 | Owner |
