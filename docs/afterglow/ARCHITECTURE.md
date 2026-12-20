@@ -6,7 +6,7 @@ FVM is a private repository. This page describes its behavior, not its code.
 
 ## Preferred hybrid workspace
 
-Broot owns the terminal, browsing, selection, file operations and rendering. Its `src/media/` adapter routes preview requests and wakes the event loop. The [unpublished library](../../crates/afterglow-media/README.md) owns the worker, file checks, cancellation and ffmpeg backend. A single workspace lets both sides evolve together and keeps the library independently testable.
+Broot owns the terminal, browsing, selection, file operations and rendering. Its `src/media/` adapter connects the event loop to the renderer. The [application core](../../crates/afterglow-core/README.md) handles preview eligibility, per-selection state, refresh and retry. Each frontend chooses its own frame representation. The [unpublished library](../../crates/afterglow-media/README.md) owns the worker, file checks, cancellation and ffmpeg backend. A single workspace lets both sides evolve together and keeps the library independently testable.
 
 FVM stays independent. The criteria below apply before sharing the library across applications or moving it into a separate repository.
 

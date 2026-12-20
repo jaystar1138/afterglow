@@ -4,6 +4,8 @@
 mod tests;
 mod view;
 
+pub use afterglow_core::is_media_path;
+
 #[cfg(test)]
 use afterglow_media::{CancelToken, MediaError, ThumbnailSource};
 pub use afterglow_media::{
@@ -11,17 +13,7 @@ pub use afterglow_media::{
 };
 pub use view::MediaView;
 
-use {crate::command::Sequence, std::path::Path, termimad::crossbeam::channel::Sender};
-
-/// File extensions routed to the media preview. M1.2 uses the same list.
-const MEDIA_EXTENSIONS: [&str; 4] = ["mp4", "mkv", "avi", "webm"];
-
-/// Whether the file name says it is a video this module handles
-pub fn is_media_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| MEDIA_EXTENSIONS.iter().any(|m| ext.eq_ignore_ascii_case(m)))
-}
+use {crate::command::Sequence, termimad::crossbeam::channel::Sender};
 
 /// Build the function a worker calls when a result is ready.
 ///

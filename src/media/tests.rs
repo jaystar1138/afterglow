@@ -908,7 +908,7 @@ fn a_failed_preview_is_tried_again_after_ten_seconds_and_not_before() {
     rig.woken();
     assert!(view.poll(&rig.engine));
     let failed_at = view.failed_at().unwrap();
-    let ten = super::view::RETRY_FAILED;
+    let ten = afterglow_core::RETRY_FAILED;
     assert_eq!(ten, Duration::from_secs(10), "the production value");
     view.refresh(&rig.engine, failed_at + ten - Duration::from_millis(1));
     assert_eq!(rig.engine.requests_made(), 1);

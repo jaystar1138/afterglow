@@ -4,7 +4,7 @@ For whoever continues, human or agent. Git and GitHub hold the state of branches
 
 ## Preferred development path
 
-Continue on the [hybrid workspace](../../crates/afterglow-media/README.md). Keep `e5169e60` as the original comparison build. Test both builds with identical fixtures, build profiles, ffmpeg versions and terminal settings. Record selection-to-display latency, cancellation time, remaining children and interface responsiveness on local and slow storage. Keep FVM unchanged.
+Continue on the [hybrid workspace](../../crates/afterglow-media/README.md). For quick preview behavior changes, run `cargo test --locked -p afterglow-core` before full integration checks. Keep `e5169e60` as the original comparison build. Test both builds with identical fixtures, build profiles, ffmpeg versions and terminal settings. Record selection-to-display latency, cancellation time, remaining children and interface responsiveness on local and slow storage. Keep FVM unchanged.
 
 ## Start here
 

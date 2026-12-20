@@ -41,7 +41,8 @@ Windows is deferred until the Linux media workflow is complete. Broot's own Wind
 
 ## Workspace layout
 
-- `src/media/` routes requests, wakes the event loop and renders through Broot.
+- `src/media/` connects Broot events and renders through Broot.
+- `crates/afterglow-core/` owns preview selection, refresh, retry and session state. Its [headless tests](../../crates/afterglow-core/tests/session.rs) exercise the same commands without terminal dependencies.
 - `crates/afterglow-media/src/` contains the public API, worker, cancellation, storage probes, process management and ffmpeg extraction. The simulated source is available for development and tests.
 - `tests/media/` generates common fixtures for the headless library test and manual terminal checks.
 

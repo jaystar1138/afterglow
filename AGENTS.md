@@ -36,7 +36,7 @@ The rules below are for work inside `jaystar1138/afterglow`, where the owner has
 
 ## Code
 
-- Keep the Broot adapter in `src/media/` and terminal-independent processing in `crates/afterglow-media/`. Keep edits to Broot's files few and small, and list them in [UPSTREAM](docs/afterglow/UPSTREAM.md).
+- Keep the Broot adapter in `src/media/`, preview session policy in `crates/afterglow-core/`, and terminal-independent processing in `crates/afterglow-media/`. Keep edits to Broot's files few and small, and list them in [UPSTREAM](docs/afterglow/UPSTREAM.md).
 - Do not reformat or tidy upstream code. Follow the style around you and `rustfmt.toml`.
 - Broot owns the terminal. Media code never reads input or writes to the screen.
 - Nothing slow on the interface thread: no ffmpeg, no decoding, no waiting on a network file.
