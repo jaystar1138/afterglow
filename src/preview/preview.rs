@@ -291,6 +291,24 @@ impl Preview {
             _ => Ok(()),
         }
     }
+    /// The same file is asked for again (a refresh). Only a media preview
+    /// does anything: the worker checks the file, and the picture on screen
+    /// stays until it knows more.
+    pub fn media_refresh(
+        &mut self,
+        con: &AppContext,
+    ) {
+        if let Self::Media(media) = self {
+            media.refresh(&con.media, std::time::Instant::now());
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn media_view_mut(&mut self) -> Option<&mut MediaView> {
+        match self {
+            Self::Media(media) => Some(media),
+            _ => None,
+        }
+    }
     /// whether this is a media preview, loading, ready or failed
     pub fn is_media(&self) -> bool {
         matches!(self, Self::Media(_))

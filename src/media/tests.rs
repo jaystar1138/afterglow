@@ -8,6 +8,8 @@ use {
         MediaEngine,
         MediaError,
         MediaView,
+        SourceIdentity,
+        Thumbnail,
         ThumbnailSource,
         TicketState,
         is_media_path,
@@ -47,6 +49,11 @@ use {
             Arc,
             Condvar,
             Mutex,
+            atomic::{
+                AtomicBool,
+                AtomicUsize,
+                Ordering,
+            },
             mpsc::{
                 self,
                 Receiver,
@@ -55,7 +62,10 @@ use {
             },
         },
         thread,
-        time::Duration,
+        time::{
+            Duration,
+            Instant,
+        },
     },
     termimad::{
         TimedEvent,
@@ -98,6 +108,10 @@ impl Gates {
 /// `hang…` waits for its cancellation, `boom…` panics, `fail…` fails,
 /// anything else returns at once.
 struct TestSource {
+    /// what `unchanged` answers
+    unchanged: Arc<AtomicBool>,
+    /// how many times `unchanged` was asked
+    checks: Arc<AtomicUsize>,
     started: Mutex<Sender<String>>,
     cancel_seen: Mutex<Sender<String>>,
     gates: Arc<Gates>,
@@ -108,7 +122,7 @@ impl ThumbnailSource for TestSource {
         &self,
         path: &Path,
         cancel: &CancelToken,
-    ) -> Result<DynamicImage, MediaError> {
+    ) -> Result<Thumbnail, MediaError> {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         self.started.lock().unwrap().send(name.clone()).unwrap();
         if name.starts_with("gate") {
@@ -126,9 +140,32 @@ impl ThumbnailSource for TestSource {
         } else if name.starts_with("fail") {
             return Err(MediaError::Failed("nope".to_string()));
         }
-        Ok(DynamicImage::ImageRgb8(RgbImage::new(4, 2)))
+        Ok(Thumbnail {
+            image: DynamicImage::ImageRgb8(RgbImage::new(4, 2)),
+            identity: Some(SOME_FILE),
+        })
+    }
+    fn unchanged(
+        &self,
+        path: &Path,
+        _cancel: &CancelToken,
+        _known: &SourceIdentity,
+    ) -> bool {
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.starts_with("gate") {
+            // a look at a file on a mount which doesn't answer
+            self.gates.wait(&format!("check_{name}"));
+        }
+        self.unchanged.load(Ordering::SeqCst)
     }
 }
+
+/// the version of every file the test source makes a picture of
+const SOME_FILE: SourceIdentity = SourceIdentity {
+    len: 1,
+    modified: None,
+};
 
 struct Rig {
     engine: MediaEngine,
@@ -136,6 +173,8 @@ struct Rig {
     cancel_seen: Receiver<String>,
     wakes: Receiver<()>,
     gates: Arc<Gates>,
+    unchanged: Arc<AtomicBool>,
+    checks: Arc<AtomicUsize>,
 }
 
 impl Rig {
@@ -144,7 +183,11 @@ impl Rig {
         let (cancel_tx, cancel_seen) = mpsc::channel();
         let (wake_tx, wakes) = mpsc::channel();
         let gates = Arc::new(Gates::default());
+        let unchanged = Arc::new(AtomicBool::new(false));
+        let checks = Arc::new(AtomicUsize::new(0));
         let source = TestSource {
+            unchanged: Arc::clone(&unchanged),
+            checks: Arc::clone(&checks),
             started: Mutex::new(started_tx),
             cancel_seen: Mutex::new(cancel_tx),
             gates: Arc::clone(&gates),
@@ -159,6 +202,8 @@ impl Rig {
             cancel_seen,
             wakes,
             gates,
+            unchanged,
+            checks,
         }
     }
     /// move the engine into an application context
@@ -191,6 +236,7 @@ fn failure(state: TicketState) -> String {
     match state {
         TicketState::Failed(message) => message,
         TicketState::Ready(_) => panic!("unexpected picture"),
+        TicketState::Unchanged => panic!("unexpected unchanged"),
         TicketState::Pending => panic!("unexpected pending"),
     }
 }
@@ -382,6 +428,8 @@ fn a_worker_which_dies_wakes_the_interface_so_the_failure_is_drawn() {
     let (started_tx, _started) = mpsc::channel();
     let (cancel_tx, _cancel_seen) = mpsc::channel();
     let source = TestSource {
+        unchanged: Arc::default(),
+        checks: Arc::default(),
         started: Mutex::new(started_tx),
         cancel_seen: Mutex::new(cancel_tx),
         gates: Arc::default(),
@@ -417,6 +465,8 @@ fn a_worker_which_dies_closes_the_engine_instead_of_leaving_requests_waiting() {
     let (started_tx, _started) = mpsc::channel();
     let (cancel_tx, _cancel_seen) = mpsc::channel();
     let source = TestSource {
+        unchanged: Arc::default(),
+        checks: Arc::default(),
         started: Mutex::new(started_tx),
         cancel_seen: Mutex::new(cancel_tx),
         gates: Arc::default(),
@@ -452,6 +502,8 @@ fn a_finished_job_wakes_the_event_loop_without_any_key_press() {
     let (cancel_tx, _cancel_seen) = mpsc::channel();
     let engine = MediaEngine::new(
         Arc::new(TestSource {
+            unchanged: Arc::default(),
+            checks: Arc::default(),
             started: Mutex::new(started_tx),
             cancel_seen: Mutex::new(cancel_tx),
             gates: Arc::default(),
@@ -508,9 +560,9 @@ fn a_view_goes_from_loading_to_ready() {
     let rig = Rig::new(Duration::ZERO);
     let mut view = MediaView::new(&p("a.mp4"), &rig.engine).unwrap();
     rig.woken();
-    assert!(view.poll());
+    assert!(view.poll(&rig.engine));
     assert!(view.is_ready());
-    assert!(!view.poll(), "nothing more to collect");
+    assert!(!view.poll(&rig.engine), "nothing more to collect");
 }
 
 #[test]
@@ -518,7 +570,7 @@ fn a_view_shows_a_failure() {
     let rig = Rig::new(Duration::ZERO);
     let mut view = MediaView::new(&p("fail_a.mp4"), &rig.engine).unwrap();
     rig.woken();
-    assert!(view.poll());
+    assert!(view.poll(&rig.engine));
     assert_eq!(view.failure(), Some("nope"));
 }
 
@@ -526,7 +578,7 @@ fn a_view_shows_a_failure() {
 fn a_view_never_blocks_while_loading() {
     let rig = Rig::new(NEVER);
     let mut view = MediaView::new(&p("a.mp4"), &rig.engine).unwrap();
-    assert!(!view.poll());
+    assert!(!view.poll(&rig.engine));
     assert!(view.is_loading());
 }
 
@@ -549,7 +601,7 @@ fn replacing_a_view_cancels_its_job_and_it_cannot_overwrite_the_new_one() {
     drop(old);
     assert_eq!(rig.cancel_seen.recv_timeout(DEADLINE).unwrap(), "hang_a.mp4");
     rig.woken();
-    assert!(view.poll());
+    assert!(view.poll(&rig.engine));
     assert!(view.is_ready());
 }
 
@@ -745,4 +797,174 @@ fn a_transformer_which_fails_leaves_the_video_to_the_media_preview() {
     assert!(state.is_previewing_media());
     assert_eq!(con.media.requests_made(), 1);
     assert_eq!(rig.started(), "a.mp4");
+}
+
+// ---------------------------------------------------------------- refresh and settings
+
+fn ready_view(
+    rig: &Rig,
+    name: &str,
+) -> MediaView {
+    let mut view = MediaView::new(&p(name), &rig.engine).unwrap();
+    assert_eq!(rig.started(), name);
+    rig.woken();
+    assert!(view.poll(&rig.engine));
+    assert!(view.is_ready());
+    view
+}
+
+#[test]
+fn a_refresh_keeps_the_picture_while_the_worker_checks_the_file() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = ready_view(&rig, "a.mp4");
+    rig.unchanged.store(true, Ordering::SeqCst);
+    view.refresh(&rig.engine, Instant::now());
+    // nothing was looked at here: the picture is still the one on screen
+    assert!(view.is_ready() && view.is_refreshing());
+    rig.woken();
+    assert!(!view.poll(&rig.engine), "an unchanged file changes nothing on screen");
+    assert!(view.is_ready() && !view.is_refreshing());
+    assert_eq!(rig.checks.load(Ordering::SeqCst), 1);
+    rig.nothing_started(); // no picture was made again
+    assert_eq!(rig.engine.requests_made(), 2);
+}
+
+#[test]
+fn a_refresh_on_a_changed_file_makes_the_picture_again() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = ready_view(&rig, "a.mp4");
+    rig.unchanged.store(false, Ordering::SeqCst);
+    view.refresh(&rig.engine, Instant::now());
+    assert!(view.is_ready(), "the old picture stays until the new one is there");
+    assert_eq!(rig.started(), "a.mp4");
+    rig.woken();
+    assert!(view.poll(&rig.engine), "the new picture replaces it");
+    assert!(view.is_ready() && !view.is_refreshing());
+}
+
+#[test]
+fn a_refresh_while_loading_asks_again_when_the_picture_arrives() {
+    // the file may have changed after the running job looked at it
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = MediaView::new(&p("gate_a.mp4"), &rig.engine).unwrap();
+    assert_eq!(rig.started(), "gate_a.mp4");
+    view.refresh(&rig.engine, Instant::now());
+    view.refresh(&rig.engine, Instant::now());
+    assert_eq!(rig.engine.requests_made(), 1, "nothing is asked while the job runs");
+    rig.gates.release("check_gate_a.mp4");
+    rig.gates.release("gate_a.mp4");
+    rig.woken();
+    assert!(view.poll(&rig.engine));
+    assert!(view.is_refreshing(), "it asked again at once");
+    assert_eq!(rig.engine.requests_made(), 2);
+    rig.woken();
+    assert!(view.poll(&rig.engine));
+    assert!(view.is_ready() && !view.is_refreshing());
+}
+
+#[test]
+fn a_storm_of_refreshes_asks_the_worker_once_at_a_time() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = ready_view(&rig, "a.mp4");
+    rig.unchanged.store(true, Ordering::SeqCst);
+    for _ in 0..50 {
+        view.refresh(&rig.engine, Instant::now());
+    }
+    assert_eq!(rig.engine.requests_made(), 2);
+    rig.woken();
+    view.poll(&rig.engine);
+    // the refreshes which came meanwhile are answered by one more check
+    assert_eq!(rig.engine.requests_made(), 3);
+    rig.woken();
+    view.poll(&rig.engine);
+    assert!(view.is_ready() && !view.is_refreshing());
+}
+
+#[test]
+fn the_interface_thread_never_waits_for_a_file_which_does_not_answer() {
+    let rig = Rig::new(Duration::ZERO);
+    rig.gates.release("gate_b.mp4"); // making the picture is quick
+    let mut view = ready_view(&rig, "gate_b.mp4");
+    // the worker now looks at the file, and the look never returns (a dead mount)
+    let started = Instant::now();
+    view.refresh(&rig.engine, Instant::now());
+    for _ in 0..20 {
+        view.poll(&rig.engine);
+        view.refresh(&rig.engine, Instant::now());
+    }
+    assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
+    assert!(view.is_ready(), "the picture stays on screen");
+    // the mount comes back
+    rig.gates.release("check_gate_b.mp4");
+    let end = Instant::now() + DEADLINE;
+    while view.is_refreshing() {
+        assert!(Instant::now() < end, "never answered");
+        view.poll(&rig.engine);
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_failed_preview_is_tried_again_after_ten_seconds_and_not_before() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = MediaView::new(&p("fail_a.mp4"), &rig.engine).unwrap();
+    rig.woken();
+    assert!(view.poll(&rig.engine));
+    let failed_at = view.failed_at().unwrap();
+    let ten = super::view::RETRY_FAILED;
+    assert_eq!(ten, Duration::from_secs(10), "the production value");
+    view.refresh(&rig.engine, failed_at + ten - Duration::from_millis(1));
+    assert_eq!(rig.engine.requests_made(), 1);
+    assert!(view.failure().is_some());
+    view.refresh(&rig.engine, failed_at + ten);
+    assert_eq!(rig.engine.requests_made(), 2);
+    assert!(view.is_loading());
+}
+
+#[test]
+fn the_time_of_a_failure_is_when_it_was_seen_not_when_the_preview_began() {
+    let rig = Rig::new(Duration::ZERO);
+    let mut view = MediaView::new(&p("fail_a.mp4"), &rig.engine).unwrap();
+    rig.woken();
+    // the failure is noticed much later than the request was made
+    let later = Instant::now() + Duration::from_secs(60);
+    assert!(view.poll_at(&rig.engine, later));
+    assert_eq!(view.failed_at(), Some(later));
+    view.refresh(&rig.engine, later + Duration::from_secs(1));
+    assert_eq!(rig.engine.requests_made(), 1, "one second after the failure is too soon");
+}
+
+#[test]
+fn a_refresh_through_the_preview_state_keeps_the_view() {
+    let mut rig = Rig::new(Duration::ZERO);
+    rig.unchanged.store(true, Ordering::SeqCst);
+    let con = rig.con();
+    let f = files();
+    let mut state = new_state(&f.mp4, &con);
+    rig.woken();
+    state.preview_mut().media_view_mut().unwrap().poll(&con.media);
+    for _ in 0..5 {
+        state.set_selected(f.mp4.clone(), None, &con); // what :refresh and the file watcher do
+    }
+    assert!(state.is_previewing_media());
+    assert!(state.preview_mut().media_view_mut().unwrap().is_ready());
+    assert_eq!(con.media.requests_made(), 2, "one picture, and one check for the refreshes");
+}
+
+#[test]
+fn media_previews_can_be_switched_off_and_are_on_by_default() {
+    assert!(!MediaEngine::for_build(false).is_enabled());
+    #[cfg(unix)]
+    assert!(MediaEngine::for_build(true).is_enabled());
+}
+
+#[test]
+fn the_setting_is_read_from_the_configuration() {
+    use crate::conf::Conf;
+    let off: Conf = deser_hjson::from_str("media_previews: false").unwrap();
+    assert_eq!(off.media_previews, Some(false));
+    let dashed: Conf = deser_hjson::from_str("media-previews: true").unwrap();
+    assert_eq!(dashed.media_previews, Some(true));
+    let none: Conf = deser_hjson::from_str("{}").unwrap();
+    assert_eq!(none.media_previews, None);
 }

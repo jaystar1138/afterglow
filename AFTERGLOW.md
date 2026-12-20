@@ -5,7 +5,7 @@
 Afterglow is a terminal file manager built on [Broot](https://github.com/Canop/broot), with video previews based on FVM, a terminal video browser by the same owner as this fork.
 Broot does the file management. Afterglow adds one thing: a media-aware preview panel.
 
-> **Status: M0 (foundation) done, M1.1 (asynchronous preview infrastructure) in review.** Until M1.2 lands, a normal build behaves like unmodified Broot: no video file is routed to the media preview.
+> **Status: M0 (foundation) done. M1.1 (asynchronous preview) and M1.2 (real ffmpeg frames, Linux only) are in review.** Once they land, MP4, MKV, AVI and WebM files show a picture in the preview panel when ffmpeg is installed. Set `media_previews: false` to turn that off. M1.3 (stability checks in real terminals) is not done.
 
 ## Documents
 
