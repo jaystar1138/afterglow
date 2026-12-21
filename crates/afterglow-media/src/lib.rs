@@ -19,7 +19,7 @@ pub mod sim;
 
 pub use {
     cancel::CancelToken,
-    worker::{MediaEngine, MediaTicket, TicketState, WORKER_THREAD_NAME},
+    worker::{MediaEngine, MediaTicket, TicketState, WORKER_THREAD_NAME, WakeHandle},
 };
 
 use {
