@@ -420,7 +420,7 @@ fn shutdown_disconnects_a_waiting_ticket() {
 }
 
 #[test]
-fn a_worker_which_dies_wakes_the_interface_so_the_failure_is_drawn() {
+fn a_waker_which_panics_does_not_end_the_worker() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let (started_tx, _started) = mpsc::channel();
     let (cancel_tx, _cancel_seen) = mpsc::channel();
@@ -434,16 +434,26 @@ fn a_worker_which_dies_wakes_the_interface_so_the_failure_is_drawn() {
     let engine = MediaEngine::new(Arc::new(source), Duration::ZERO);
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&calls);
-    // the first wake-up panics and ends the worker, the next one must still happen
+    // the first wake-up panics: the worker catches it, the next one must still happen
     engine.set_waker(move || {
         if counted.fetch_add(1, Ordering::SeqCst) == 0 {
             panic!("the waker panics, as a test");
         }
     });
-    let ticket = engine.request(&p("a.mp4")).unwrap();
-    assert!(engine.join(DEADLINE), "the worker should have ended");
-    assert_eq!(calls.load(Ordering::SeqCst), 2, "no wake-up after the death");
-    drop(ticket);
+    let first = engine.request(&p("a.mp4")).unwrap();
+    let start = std::time::Instant::now();
+    while calls.load(Ordering::SeqCst) < 1 {
+        assert!(start.elapsed() < DEADLINE, "no first wake-up");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!engine.join(Duration::from_millis(100)), "the worker must still run");
+    drop(first);
+    let second = engine.request(&p("b.mp4")).expect("the engine is still open");
+    while calls.load(Ordering::SeqCst) < 2 {
+        assert!(start.elapsed() < DEADLINE, "no wake-up after the panic");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(second);
 }
 
 #[test]
@@ -453,28 +463,6 @@ fn a_normal_shutdown_does_not_wake_the_interface() {
     rig.engine.shutdown();
     assert!(rig.engine.join(DEADLINE));
     rig.not_woken();
-}
-
-#[test]
-fn a_worker_which_dies_closes_the_engine_instead_of_leaving_requests_waiting() {
-    let rig = Rig::new(Duration::ZERO);
-    // a waker which panics ends the worker thread outside the generator
-    let (started_tx, _started) = mpsc::channel();
-    let (cancel_tx, _cancel_seen) = mpsc::channel();
-    let source = TestSource {
-        unchanged: Arc::default(),
-        checks: Arc::default(),
-        started: Mutex::new(started_tx),
-        cancel_seen: Mutex::new(cancel_tx),
-        gates: Arc::default(),
-    };
-    let engine = MediaEngine::new(Arc::new(source), Duration::ZERO);
-    engine.set_waker(|| panic!("the waker panics, as a test"));
-    let ticket = engine.request(&p("a.mp4")).unwrap();
-    assert!(engine.join(DEADLINE), "the worker should have ended");
-    assert!(engine.request(&p("b.mp4")).is_none(), "a dead worker must close the engine");
-    drop(ticket);
-    drop(rig);
 }
 
 #[test]
