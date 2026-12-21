@@ -22,21 +22,20 @@ Out: metadata presentation, persistent cache, filmstrips, playback, visual redes
 
 ## Verification
 
-Each command ran in `afterglow-dev` with a private XDG tree and `BR_INSTALL=no`.
+Run on `main` at `18335ee5` (after the #16, #12 and rc.1 report merges), 2026-12-21. Each command ran in `afterglow-dev` with a private XDG tree and `BR_INSTALL=no`. The metadata pull requests (#18, #19) are not in this tree.
 
-| Command | On | Result |
-|---|---|---|
-| `cargo check --locked` | #16 + #19 + #18 reconciled | pass |
-| `cargo test --locked --workspace` | #16 branch alone, and the reconciled tree | pass |
-| `cargo test --locked --features sixel` | same | pass |
-| `cargo test --locked -p afterglow-core --test metadata -- --include-ignored` | reconciled | 7 passed |
-| `cargo test --locked -p afterglow-media -- --ignored` | reconciled | pass |
-| `cargo clippy --locked --workspace --all-targets` | same | pass (existing Broot warnings only) |
-| `cargo build --release --locked` | same | pass |
-| `python3 tests/run.py --binary <release> --suite all` | both release binaries | 17 passed, 1 unverified (Sixel needs a `--features sixel` binary) |
-| `python3 tests/run.py --binary <sixel release> --suite graphics` | `--features sixel` build | 2 passed |
-| `python3 tests/run.py --inject-fault wrong-frame` and `hang` | | both end with a failure and a nonzero exit |
-| `storage` case | a plain local directory | pass (baseline only) |
+| Command | Result |
+|---|---|
+| `cargo check --locked` | pass |
+| `cargo test --locked --workspace` | pass, no failures (235 tests in the root crate) |
+| `cargo test --locked --features sixel` | pass, no failures (258 tests in the root crate) |
+| `cargo test --locked -p afterglow-media -- --ignored` | pass |
+| `cargo clippy --locked --workspace --all-targets` | pass (existing Broot warnings only) |
+| `cargo build --release --locked` | pass |
+| `python3 tests/run.py --binary <release> --suite all` | 17 passed, 1 unverified (Sixel needs a `--features sixel` binary) |
+| `python3 tests/run.py --binary <sixel release> --suite graphics` | 2 passed |
+
+Earlier runs on the reconciled tree with #18 and #19 (2026-12-20): the metadata test `cargo test --locked -p afterglow-core --test metadata -- --include-ignored` passed 7, `--inject-fault wrong-frame` and `hang` both ended with a failure and a nonzero exit, and the `storage` case passed on a plain local directory (baseline only).
 
 Process tracking was by process id only. The suite found no process left behind in any run.
 
