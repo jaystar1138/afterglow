@@ -3,6 +3,7 @@
 
 use afterglow_media::{
     MediaEngine, MediaError, MediaTicket, SourceIdentity, Thumbnail, TicketState, VideoMetadata,
+    WakeHandle,
 };
 use std::{
     path::{Path, PathBuf},
@@ -54,6 +55,9 @@ pub struct PreviewSession<T = Thumbnail> {
     /// which failed was running, and the retry window had not ended: try
     /// again when it does, so the last change is never lost
     retry_pending: bool,
+    /// the engine's wake-up for the end of the retry window: dropped with the
+    /// session, or when the retry is made, which cancels it
+    retry_wake: Option<WakeHandle>,
     /// how long a failure waits before a refresh tries again
     retry_after: Duration,
 }
@@ -120,6 +124,7 @@ impl<T> PreviewSession<T> {
             refreshing: None,
             stale: false,
             retry_pending: false,
+            retry_wake: None,
             retry_after: RETRY_FAILED,
         })
     }
@@ -144,7 +149,7 @@ impl<T> PreviewSession<T> {
     ) -> bool {
         let mut changed = false;
         if self.retry_due(now) {
-            self.retry_pending = false;
+            self.clear_retry();
             self.restart(engine, now);
             return true;
         }
@@ -231,9 +236,16 @@ impl<T> PreviewSession<T> {
         }
         if let State::Failed { at, .. } = &self.state {
             let left = (*at + self.retry_after).saturating_duration_since(now);
-            self.retry_pending = true;
-            engine.wake_after(left);
+            // pending only when a wake-up is really scheduled: a later
+            // refresh tries again otherwise
+            self.retry_wake = engine.wake_after(left);
+            self.retry_pending = self.retry_wake.is_some();
         }
+    }
+
+    fn clear_retry(&mut self) {
+        self.retry_pending = false;
+        self.retry_wake = None;
     }
 
     fn active_ticket(&self) -> Option<&MediaTicket> {
@@ -303,7 +315,7 @@ impl<T> PreviewSession<T> {
             Some(ticket) => {
                 self.state = State::Loading(ticket);
                 self.refreshing = None;
-                self.retry_pending = false;
+                self.clear_retry();
             }
             None => self.fail("the preview worker is not available".to_string(), now),
         }
@@ -335,7 +347,7 @@ impl<T> PreviewSession<T> {
             State::Failed { at, .. } => {
                 if now.saturating_duration_since(*at) >= self.retry_after {
                     self.stale = false;
-                    self.retry_pending = false;
+                    self.clear_retry();
                     self.restart(engine, now);
                 } else {
                     self.defer_retry(engine, now);

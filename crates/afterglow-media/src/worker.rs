@@ -90,6 +90,14 @@ struct Slot {
     spawned: bool,
     next_id: u64,
     delay: Duration,
+    /// the one wake-up asked for by a caller, replaced by the next one
+    wake: Option<Wake>,
+    next_wake: u64,
+}
+
+struct Wake {
+    id: u64,
+    at: Instant,
 }
 
 struct Shared {
@@ -104,6 +112,12 @@ struct Shared {
 }
 
 impl Shared {
+    /// Call the waker. A waker which panics must not take the worker with it.
+    fn call_waker(&self) {
+        if let Some(waker) = self.waker.get() {
+            let _ = panic::catch_unwind(AssertUnwindSafe(waker));
+        }
+    }
     fn lock(&self) -> MutexGuard<'_, Slot> {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -184,34 +198,45 @@ impl MediaEngine {
             let _ = shared.waker.set(Box::new(waker));
         }
     }
-    /// Call the waker once, `delay` from now, on a short-lived thread. For a
-    /// caller which has decided to act at a later time (a retry which is not yet
-    /// allowed) and has no timer of its own: the event loop wakes, redraws, and
-    /// the caller sees that the time has come. Does nothing when the engine is
-    /// disabled, and nothing happens at the end of the delay when it is closed
-    /// or has no waker. A caller which no longer cares gets a harmless redraw.
+    /// Have the waker called once, `delay` from now, on the worker thread. For
+    /// a caller which has decided to act at a later time (a retry which is not
+    /// yet allowed) and has no timer of its own: the event loop wakes, redraws,
+    /// and the caller sees that the time has come.
+    ///
+    /// There is one wake-up at a time: asking again replaces the earlier one.
+    /// Dropping the returned handle cancels it, so a caller which no longer
+    /// cares gets no redraw, and nothing sleeps on a thread of its own. Nothing
+    /// is called after the engine is closed. None when the engine is disabled
+    /// or closed, or the worker can't be started: nothing is scheduled then.
+    #[must_use = "dropping the handle cancels the wake-up"]
     pub fn wake_after(
         &self,
         delay: Duration,
-    ) {
-        let Some(shared) = &self.shared else {
-            return;
-        };
-        let shared = Arc::clone(shared);
-        let spawned = thread::Builder::new()
-            .name("media-wake".to_string())
-            .spawn(move || {
-                thread::sleep(delay);
-                if shared.lock().closed {
-                    return;
-                }
-                if let Some(waker) = shared.waker.get() {
-                    let _ = panic::catch_unwind(AssertUnwindSafe(waker));
-                }
-            });
-        if let Err(e) = spawned {
-            log::warn!("can't schedule a media wake-up: {e}");
+    ) -> Option<WakeHandle> {
+        let shared = self.shared.as_ref()?;
+        let mut slot = shared.lock();
+        if slot.closed {
+            return None;
         }
+        if !slot.spawned {
+            if let Err(e) = spawn_worker(shared) {
+                log::warn!("can't start the media worker: {e}");
+                return None;
+            }
+            slot.spawned = true;
+        }
+        slot.next_wake += 1;
+        let id = slot.next_wake;
+        slot.wake = Some(Wake {
+            id,
+            at: Instant::now() + delay,
+        });
+        drop(slot);
+        shared.wake.notify_all();
+        Some(WakeHandle {
+            id,
+            shared: Arc::clone(shared),
+        })
     }
 
     /// Ask for a picture of `path`, replacing any previous request.
@@ -315,6 +340,7 @@ impl MediaEngine {
         if let Some(shared) = &self.shared {
             let mut slot = shared.lock();
             slot.closed = true;
+            slot.wake = None;
             if let Some(running) = &slot.running {
                 running.cancel();
             }
@@ -457,6 +483,22 @@ impl Drop for MediaTicket {
     }
 }
 
+/// A wake-up asked for with [`MediaEngine::wake_after`]. Dropping it cancels
+/// the wake-up if it has not happened yet.
+pub struct WakeHandle {
+    id: u64,
+    shared: Arc<Shared>,
+}
+
+impl Drop for WakeHandle {
+    fn drop(&mut self) {
+        let mut slot = self.shared.lock();
+        if slot.wake.as_ref().is_some_and(|wake| wake.id == self.id) {
+            slot.wake = None;
+        }
+    }
+}
+
 fn spawn_worker(shared: &Arc<Shared>) -> std::io::Result<()> {
     let (done_tx, done_rx) = mpsc::channel::<()>();
     let for_thread = Arc::clone(shared);
@@ -483,6 +525,7 @@ impl Drop for ExitGuard {
             let unexpected = !slot.closed; // not a shutdown
             slot.closed = true;
             slot.pending = None; // disconnects the waiting ticket
+            slot.wake = None;
             unexpected
         };
         if unexpected {
@@ -503,7 +546,8 @@ fn run(shared: &Shared) {
     }
 }
 
-/// Wait for a request to have rested for the delay, and take it.
+/// Wait for a request to have rested for the delay, and take it. A wake-up
+/// which is due is called on the way, outside the lock.
 /// None when the engine is closed.
 fn next_job(shared: &Shared) -> Option<Job> {
     let mut slot = shared.lock();
@@ -511,23 +555,30 @@ fn next_job(shared: &Shared) -> Option<Job> {
         if slot.closed {
             return None;
         }
-        let Some(job) = &slot.pending else {
-            slot = shared.wake.wait(slot).unwrap_or_else(PoisonError::into_inner);
-            continue;
-        };
-        let ready_at = job.submitted + slot.delay;
         let now = Instant::now();
-        if now >= ready_at {
+        if slot.wake.as_ref().is_some_and(|wake| wake.at <= now) {
+            slot.wake = None;
+            drop(slot);
+            shared.call_waker();
+            slot = shared.lock();
+            continue;
+        }
+        let wake_at = slot.wake.as_ref().map(|wake| wake.at);
+        let job_at = slot.pending.as_ref().map(|job| job.submitted + slot.delay);
+        if job_at.is_some_and(|at| now >= at) {
             let job = slot.pending.take()?;
             slot.running = Some(job.cancel.clone());
             return Some(job);
         }
-        // a newer request, or a shutdown, wakes us before the delay ends
-        slot = shared
-            .wake
-            .wait_timeout(slot, ready_at - now)
-            .unwrap_or_else(PoisonError::into_inner)
-            .0;
+        // a newer request, a new wake-up, or a shutdown, wakes us early
+        slot = match job_at.into_iter().chain(wake_at).min() {
+            Some(at) => shared
+                .wake
+                .wait_timeout(slot, at - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0,
+            None => shared.wake.wait(slot).unwrap_or_else(PoisonError::into_inner),
+        };
     }
 }
 
@@ -572,9 +623,7 @@ fn run_job(
     };
     // the view may be gone already, and the channel has room for one message
     if tx.try_send(message).is_ok() {
-        if let Some(waker) = shared.waker.get() {
-            waker();
-        }
+        shared.call_waker();
     }
 
     #[cfg(unix)]
@@ -592,9 +641,7 @@ fn run_job(
         }))
         .unwrap_or_else(|_| Err(MediaError::Failed("metadata worker crashed".into())));
         if !cancel.is_cancelled() && tx.try_send(result).is_ok() {
-            if let Some(waker) = shared.waker.get() {
-                waker();
-            }
+            shared.call_waker();
         }
     }
 }

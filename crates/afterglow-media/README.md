@@ -6,7 +6,7 @@ Linux workspace library, moved out of Broot's `src/media/` at `e5169e60` and bro
 
 Create one `MediaEngine` per selection stream. Use `MediaEngine::for_build(true)` for the application defaults or inject a `ThumbnailSource` into `MediaEngine::new` with a selection delay. The default ffmpeg backend tries 10 seconds and then the start, accepting a usable decoded picture from a damaged file.
 
-Register a short, thread-safe callback with `set_waker` to signal the event loop. Keep the newest ticket from `request` and poll it on redraw. Dropping the ticket cancels its work. With a known identity, `refresh` returns `Unchanged` or regenerates the picture. `wake_after(delay)` calls the same waker once, later, for a caller which decided to act at a later time and has no timer. Call `shutdown` and `join` for bounded shutdown. A timed-out join does not guarantee exit of a process blocked on storage.
+Register a short, thread-safe callback with `set_waker` to signal the event loop. Keep the newest ticket from `request` and poll it on redraw. Dropping the ticket cancels its work. With a known identity, `refresh` returns `Unchanged` or regenerates the picture. `wake_after(delay)` has the worker call the same waker once, later, for a caller which decided to act at a later time and has no timer. It returns a handle: keep it while the wake-up is wanted, since dropping it cancels the wake-up. A new request replaces the earlier wake-up. Call `shutdown` and `join` for bounded shutdown. A timed-out join does not guarantee exit of a process blocked on storage.
 
 ## Extending the library
 
