@@ -56,7 +56,7 @@ class Harness:
         self.fault = None     # set by the runner to prove that failures are reported
 
     # -- environment ---------------------------------------------------------
-    def env(self, **extra):
+    def env(self, graphics=None, **extra):
         iso = self.iso
         for d in ("home", "config", "cache", "data", "state", "config/broot"):
             os.makedirs(os.path.join(iso, d), exist_ok=True)
@@ -64,8 +64,19 @@ class Harness:
                    XDG_CACHE_HOME=iso + "/cache", XDG_DATA_HOME=iso + "/data",
                    XDG_STATE_HOME=iso + "/state", BROOT_CONFIG_DIR=iso + "/config/broot",
                    BR_INSTALL="no", TERM="xterm-256color")
-        with open(iso + "/config/broot/conf.hjson", "w") as f:
-            f.write("kitty_graphics_display: none\n")
+        conf = iso + "/config/broot/conf.hjson"
+        if graphics == "kitty":
+            # a terminal which says it is Kitty and has a pixel size: Broot draws with the Kitty protocol
+            env.update(TERM="xterm-kitty", KITTY_WINDOW_ID="1")
+            if os.path.exists(conf):
+                os.remove(conf)
+        elif graphics == "sixel":
+            env.update(TERM="xterm-256color")
+            with open(conf, "w") as f:
+                f.write("kitty_graphics_display: none\n")
+        else:
+            with open(conf, "w") as f:
+                f.write("kitty_graphics_display: none\n")
         env.update(extra)
         return env
 
@@ -126,16 +137,17 @@ class Harness:
             except OSError:
                 pass
 
-    def session(self, sub, shim=None, path=None, extra=(), cwd=None):
-        s = Session(self, cwd or os.path.join(self.fx, sub), shim, path, extra)
+    def session(self, sub, shim=None, path=None, extra=(), cwd=None, graphics=None):
+        s = Session(self, cwd or os.path.join(self.fx, sub), shim, path, extra, graphics)
         self.sessions.append(s)
         return s
 
 
 class Session:
-    def __init__(self, h, cwd, shim=None, path=None, extra=()):
+    def __init__(self, h, cwd, shim=None, path=None, extra=(), graphics=None):
         self.h = h
-        env = h.env()
+        self.graphics = graphics
+        env = h.env(graphics)
         if path is not None:
             env["PATH"] = path
         elif shim:
@@ -145,7 +157,8 @@ class Session:
             os.chdir(cwd)
             os.execve(h.binary, [h.binary, "--cmd", ":toggle_preview", *extra], env)
         h.pids.append(self.pid)
-        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
+        pixels = (800, 1400) if graphics else (0, 0)  # a graphics terminal reports its size in pixels
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, *pixels))
         self.out = b""
         self.exited = None
         self.pump(1.5)
@@ -175,7 +188,11 @@ class Session:
                 if b"\x1b[5n" in data:
                     os.write(self.fd, b"\x1b[0n")
                 if b"\x1b[c" in data:
-                    os.write(self.fd, b"\x1b[?62;c")
+                    os.write(self.fd, b"\x1b[?62;4;c" if self.graphics == "sixel" else b"\x1b[?62;c")
+                if b"\x1b[16t" in data:
+                    os.write(self.fd, b"\x1b[6;20;10t")
+                if b"\x1b[?2;1;0S" in data:
+                    os.write(self.fd, b"\x1b[?2;0;1400;800S")
         self.reap()
 
     def reap(self):
@@ -192,6 +209,10 @@ class Session:
             self.send(b"\x1b[B")
             if gap:
                 time.sleep(gap)
+
+    def apc(self):
+        """Kitty graphics commands sent since the mark: the control keys of each"""
+        return re.findall(rb"\x1b_G([^;\x1b]*)", self.out[self.m:])
 
     def text(self):
         """printable text since the mark, without escape sequences"""

@@ -302,8 +302,61 @@ def storage_stays_responsive(h):
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---------------------------------------------------------------- graphics protocols
+
+def _keys(commands):
+    return [dict(kv.split(b"=", 1) for kv in c.split(b",") if b"=" in kv) for c in commands]
+
+
+def kitty_protocol(h):
+    """Protocol level only: what Afterglow sends to a terminal which says it is Kitty. How a real
+    terminal draws it is not checked here."""
+    d, log = h.shim("log")
+    s = h.session("rapid", shim=d, graphics="kitty")
+    s.mark()
+    s.down(1)
+    end = time.time() + 6
+    while time.time() < end and not any(k.get(b"a") == b"T" for k in _keys(s.apc())):
+        s.pump(0.1)
+    sent = _keys(s.apc())
+    check(any(k.get(b"a") == b"T" for k in sent), f"no Kitty picture was sent: {sent}")
+    check(all(k.get(b"s") == b"320" and k.get(b"v") == b"180" for k in sent if k.get(b"a") == b"T"),
+          f"the picture sent is not the 320x180 frame: {sent}")
+    # rapid navigation: each new picture removes the one before it, and quitting removes the last
+    s.mark()
+    s.down(30, 0.05)
+    s.settle(1.0)
+    moves = _keys(s.apc())
+    shown = sum(1 for k in moves if k.get(b"a") == b"T")
+    deleted = sum(1 for k in moves if k.get(b"a") == b"d")
+    check(shown >= 1, "no picture after navigation")
+    check(deleted >= shown - 1, f"{shown} pictures sent but only {deleted} removed")
+    check(s.quit() is not None, "did not quit")
+    final = _keys(s.apc())[-1:]
+    check(final and final[0].get(b"a") == b"d", f"the last picture was not removed at quit: {final}")
+    no_survivors(h)
+
+
+def sixel_protocol(h):
+    """Protocol level only, and only for a build with --features sixel."""
+    import re
+    d, log = h.shim("log")
+    s = h.session("rapid", shim=d, graphics="sixel")
+    s.mark()
+    s.down(1)
+    s.pump(4)
+    if not re.search(rb"\x1bP[0-9;]*q", s.out[s.m:]):
+        raise Unverified("no Sixel data was sent: this binary may be built without --features sixel")
+    s.down(10, 0.05)
+    s.settle(1.0)
+    check(s.exited is None, "ended during Sixel navigation")
+    check(s.quit() is not None, "did not quit")
+    no_survivors(h)
+
+
+GRAPHICS = [kitty_protocol, sixel_protocol]
 STORAGE = [storage_stays_responsive]
-SUITES = {"smoke": SMOKE, "failures": FAILURES, "retry": RETRY, "storage": STORAGE}
+SUITES = {"smoke": SMOKE, "failures": FAILURES, "retry": RETRY, "graphics": GRAPHICS, "storage": STORAGE}
 
 
 def hang_forever(h):

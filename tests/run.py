@@ -4,7 +4,7 @@
     python3 tests/run.py --binary /path/to/broot
     python3 tests/run.py --binary /path/to/broot --suite all
 
-Suites: smoke (default), failures, retry, storage (opt-in), all (smoke, failures, retry).
+Suites: smoke (default), failures, retry, graphics, storage (opt-in), all (all but storage).
 Cargo is not run here: build the binary first, inside afterglow-dev for the development setup.
 The standard library is enough. FFmpeg with libx264, mpeg4 and libvpx-vp9 must be on PATH.
 """
@@ -65,7 +65,7 @@ class Timeout(Exception):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary")
-    ap.add_argument("--suite", default="smoke", choices=["smoke", "failures", "retry", "storage", "all"])
+    ap.add_argument("--suite", default="smoke", choices=["smoke", "failures", "retry", "graphics", "storage", "all"])
     ap.add_argument("--count", type=int, default=100, help="clips in the rapid set (default 100)")
     ap.add_argument("--fixtures", help="reuse a directory made by an earlier --keep run")
     ap.add_argument("--keep", action="store_true", help="keep the generated directory and print its path")
@@ -76,7 +76,7 @@ def main():
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
 
-    names = ["smoke", "failures", "retry"] if args.suite == "all" else [args.suite]
+    names = ["smoke", "failures", "retry", "graphics"] if args.suite == "all" else [args.suite]
     todo = [c for n in names for c in cases.SUITES[n]]
     if args.inject_fault == "hang":
         todo = [cases.hang_forever]
